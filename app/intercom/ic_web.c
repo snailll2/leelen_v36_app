@@ -1073,6 +1073,7 @@ static const char IC_WEB_INDEX[] =
 "            <button class=\"btn-secondary\" id=\"otaBtnDl\" style=\"display:none;border-color:#38bdf8;color:#38bdf8;\" onclick=\"otaDownload()\">⬇️ 下载并安装</button>\n"
 "          </div>\n"
 "        </div>\n"
+"      </div>\n"
 "    </div>\n"
 "    <!-- Tab: Network (WiFi / eth0) -->\n"
 "    <div id=\"tab-network\" class=\"tab-content\">\n"
