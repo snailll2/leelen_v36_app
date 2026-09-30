@@ -1,0 +1,4 @@
+#!/bin/bash
+# 交叉 strip 包装:Linux x86-64 ELF -> Docker 跑(源码树里的工具链版本)
+exec "$(dirname "$0")/_in_docker.sh" \
+  "$(cd "$(dirname "$0")/../inputs/toolchain/arm-anykav500-linux-uclibcgnueabi-gcc-4.9.4_0.0.17_temp/toolchain/arm-anykav500-linux-uclibcgnueabi/arm-anykav500-linux-uclibcgnueabi/bin" && pwd)/arm-anykav500-linux-uclibcgnueabi-strip" "$@"

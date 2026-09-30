@@ -1,0 +1,104 @@
+# --- 构建产物 ---
+build/
+*.o
+*.a.raw
+
+# --- 运行时/设备产物(不入库) ---
+*.log
+*.log.*
+dmesg*
+diag*
+probe*
+slices/
+*_capture*
+
+# --- 调试/探针脚本与现场数据(不入库,保留在工作区即可) ---
+_imgwork/**/auto_experiment*
+_imgwork/**/find_com3*
+_imgwork/**/serial_watch*
+_imgwork/**/tftp_server.py
+*.bin.dump
+*_b64*
+gb2312.*.b64
+
+# --- 构建输出目录(自包含布局的产物+TFTP 根,全部可再生成) ---
+imaging/output/
+
+# --- 镜像产物(可在 release 流程重新生成) ---
+*.cpio.gz
+*.sqsh4
+*.jffs2
+B_full_16MB*.bin
+dtb.initrd4
+dtb_flash_wifi.dtb
+env_v4.img
+initramfs_mini_*.gz
+
+# --- Python ---
+__pycache__/
+*.pyc
+
+# --- IDE/OS ---
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+.DS_Store
+
+# --- 敏感/私有 ---
+*.pem
+*.key
+secrets.json
+# --- 本次会话的一次性验证截图/临时浏览器 profile(不入库) ---
+.shots/
+
+# Anyka 交叉工具链(83MB,闭源,不入库;放本机即可)
+imaging/inputs/toolchain/
+
+# 厂商 BSP 全树(AnyCloud37E SDK V1.08,1.2GB;只作参照/对照官方样例用,不入库)
+sdk/
+
+# 早前误敲参数产生的产物目录(与 imaging/output 同类,可再生成)
+imaging/--verify-only/
+
+# ↑ 例外:这两个是 make_release 的**黄金输入**(缺了出不了镜像),
+#   虽命中上面的 *.sqsh4 / *.jffs2 规则,仍要入库。
+!imaging/inputs/usr_base.sqsh4
+!imaging/inputs/data.jffs2
+
+# --- 本次会话的 H.264/解码探针产物(可再生成,不入库) ---
+imaging/captures/*.h264
+imaging/captures/vdec_probe.new
+imaging/captures/sample_arm
+imaging/captures/*.bin
+
+# ===== ↑ 以上同步自 .gitignore（「从 .gitignore 同步」只重写以上部分）=====
+.git/
+.hg/
+.svn/
+node_modules/
+bower_components/
+jspm_packages/
+site-packages/
+venv/
+coverage/
+htmlcov/
+lcov-report/
+cmakefiles/
+cmake-build-*/
+bazel-*/
+pods/
+deriveddata/
+storybook-static/
+playwright-report/
+test-results/
+allure-results/
+allure-report/
+cdk.out/
+*.egg-info/
+*.dist-info/
+eggs/
+pip-wheel-metadata/
+wheels/
+# ----- ↑ 以上为 ZCode 默认排除规则（自定义规则请写在本行下方，不会被同步/恢复改动）-----
+# 自定义规则写在下方（本行提示可删除）

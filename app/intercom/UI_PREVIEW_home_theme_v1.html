@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1024,height=600,initial-scale=1">
+<title>AK37E 主页 · 主题卡背景预览 (1024×600)</title>
+<style>
+  :root{
+    --bg:#070A10; --surface:#141A24; --surface2:#1C2430; --border:#222A37;
+    --primary:#38BDF8; --text:#F1F5F9; --text2:#94A3B8;
+    --c-talk:#38BDF8; --c-monitor:#2DD4BF;
+  }
+  *{box-sizing:border-box; margin:0; padding:0; user-select:none;}
+  body{background:#04060a; display:flex; justify-content:center; align-items:center;
+       min-height:100vh; font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;}
+  .frame{width:1024px; height:600px; position:relative; background:var(--bg);
+        border-radius:6px; overflow:hidden; box-shadow:0 20px 60px rgba(0,0,0,.6);}
+  .clock{position:absolute; left:24px; top:8px; color:var(--text); font-size:28px; font-weight:600;}
+  .date {position:absolute; left:24px; top:46px; color:var(--text2); font-size:16px;}
+  .chip{position:absolute; top:14px; display:flex; align-items:center; gap:6px;
+        color:var(--text); font-size:15px; background:var(--surface);
+        border:1px solid rgba(34,42,55,.5); border-radius:999px; padding:5px 12px;}
+  .chip .dot{width:7px;height:7px;border-radius:50%;}
+  .bell{right:20px;}
+  .wifi{right:118px;}
+  .greet{position:absolute; left:26px; top:82px; color:var(--text); font-size:24px; font-weight:600;}
+  .greetsub{position:absolute; left:26px; top:114px; color:var(--text2); font-size:16px;}
+
+  /* 宫格:4×2,格 234×208,步进 246/220,原点(26,132) */
+  .grid{position:absolute; left:26px; top:132px; width:972px; height:428px;}
+  .tile{position:absolute; border-radius:22px; overflow:hidden;
+        border:1px solid var(--border); background:var(--surface);}
+  /* 主题卡背景:拉伸铺满整格(对齐 lay_ layers=1),裁剪圆角 */
+  .tile .bg{position:absolute; left:0; top:0; width:100%; height:100%;
+        object-fit:fill;}
+  .tile .nm{position:absolute; left:18px; bottom:42px; color:#0B0F17;
+        font-size:17px; font-weight:700; text-shadow:0 1px 2px rgba(255,255,255,.35);}
+  .tile .ds{position:absolute; left:18px; bottom:16px; color:#3A4757;
+        font-size:14px; text-shadow:0 1px 2px rgba(255,255,255,.3);}
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="clock">09:42</div>
+  <div class="date">2026年09月14日 星期一</div>
+  <div class="chip bell"><span class="dot" style="background:var(--text)"></span> 已静音</div>
+  <div class="chip wifi"><span class="dot" style="background:#34D399"></span> 已联网</div>
+  <div class="greet">你好,欢迎回家</div>
+  <div class="greetsub">室内机已就绪 · 12 个设备在线</div>
+
+  <!-- 主题卡背景(layout_8a tile_1..8_nor,拉伸铺满) -->
+  <div class="grid">
+    <div class="tile" style="left:0px;   top:0px;   width:234px; height:208px;">
+      <img class="bg" src="theme_preview/tile_1_nor.png"><div class="nm">对讲</div><div class="ds">门口机呼叫</div></div>
+    <div class="tile" style="left:246px; top:0px;   width:234px; height:208px;">
+      <img class="bg" src="theme_preview/tile_2_nor.png"><div class="nm">监控</div><div class="ds">实时预览</div></div>
+    <div class="tile" style="left:492px; top:0px;   width:234px; height:208px;">
+      <img class="bg" src="theme_preview/tile_3_nor.png"><div class="nm">梯控</div><div class="ds">联动呼叫</div></div>
+    <div class="tile" style="left:738px; top:0px;   width:234px; height:208px;">
+      <img class="bg" src="theme_preview/tile_4_nor.png"><div class="nm">报警</div><div class="ds">防区布防</div></div>
+    <div class="tile" style="left:0px;   top:220px; width:234px; height:208px;">
+      <img class="bg" src="theme_preview/tile_5_nor.png"><div class="nm">记录</div><div class="ds">抓拍 · 日志</div></div>
+    <div class="tile" style="left:246px; top:220px; width:234px; height:208px;">
+      <img class="bg" src="theme_preview/tile_6_nor.png"><div class="nm">设置</div><div class="ds">网络 · 显示</div></div>
+    <div class="tile" style="left:492px; top:220px; width:234px; height:208px;">
+      <img class="bg" src="theme_preview/tile_7_nor.png"><div class="nm">智能家居</div><div class="ds">12 设备</div></div>
+    <div class="tile" style="left:738px; top:220px; width:234px; height:208px;">
+      <img class="bg" src="theme_preview/tile_8_nor.png"><div class="nm">开锁</div><div class="ds">一键开门</div></div>
+  </div>
+</div>
+</body>
+</html>

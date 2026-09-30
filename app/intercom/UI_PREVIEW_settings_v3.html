@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>设置界面 · 绝对定位版 · 1024×600 Dark Modern HMI</title>
+<style>
+  /* ============ 设计 Token(严格按规格) ============ */
+  :root{
+    --bg:#0B0F14; --surf:#111821; --raised:#161F29; --border:#263241;
+    --primary:#38BDF8; --success:#22C55E; --warn:#F59E0B; --err:#EF4444;
+    --txt:#F8FAFC; --txt2:#94A3B8; --txt3:#CBD5E1; --disabled:#64748B; --toggle-off:#475569;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  body{margin:0; background:#05070b; font-family:"Inter","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
+       color:var(--txt); display:flex; align-items:center; justify-content:center; min-height:100vh;}
+  h1.title{font-size:14px;color:var(--txt2);text-align:center;margin:0 0 10px;font-weight:600;text-transform:uppercase;}
+  p.tip{font-size:11px;color:var(--disabled);margin:0 0 16px;text-align:center;max-width:960px;}
+
+  /* ============ 画布:严格 1024×600,子元素全部绝对定位 ============ */
+  .frame{width:1024px;height:600px;background:var(--bg);border:1px solid var(--border);border-radius:22px;
+         position:relative;overflow:hidden;font-size:15px;flex:none;}
+
+  /* ---- 顶区带(0..80),带底部分隔线 ---- */
+  .hbar{position:absolute;left:0;top:0;width:1024px;height:80px;border-bottom:1px solid var(--border);
+        background:linear-gradient(180deg,rgba(255,255,255,.02),transparent);z-index:5;}
+  .back{position:absolute;left:24px;top:16px;width:48px;height:48px;border-radius:12px;border:1px solid var(--border);
+        background:var(--surf);color:var(--txt3);font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+  .ptitle{position:absolute;left:86px;top:20px;font-size:23px;font-weight:600;letter-spacing:.3px;white-space:nowrap;}
+  .ptitle small{display:block;font-size:11px;color:var(--txt2);font-weight:500;margin-top:2px;letter-spacing:.5px;}
+
+  /* ---- Tab 菜单:6×100 宽,间隙4,自 x=380 右对齐到 1000 ---- */
+  .tabs{position:absolute;left:380px;top:16px;width:620px;height:48px;}
+  .tab{position:absolute;top:0;width:100px;height:48px;display:flex;align-items:center;justify-content:center;
+       font-size:15px;font-weight:500;color:var(--txt2);cursor:pointer;border-radius:12px 12px 0 0;white-space:nowrap;}
+  .tab.on{color:var(--txt);background:var(--raised);}
+  .tab.on::after{content:"";position:absolute;left:14px;right:14px;bottom:0;height:3px;border-radius:3px;background:var(--primary);}
+
+  /* ---- 内容区:自 y=100 起 ---- */
+  .card{position:absolute;background:var(--surf);border:1px solid var(--border);border-radius:16px;}
+  .ctitle{position:absolute;left:20px;top:16px;font-size:15px;font-weight:600;color:var(--txt);}
+  .ctitle small{font-size:11px;color:var(--txt2);font-weight:400;margin-left:8px;}
+
+  /* 设置行:横向 label(左) + 控件(右) */
+  .row{position:absolute;left:20px;display:flex;align-items:center;gap:12px;border-bottom:1px solid rgba(38,50,65,.6);}
+  .ri{font-size:20px;width:26px;text-align:center;color:var(--txt3);flex:none;}
+  .rd{flex:1;min-width:0;}
+  .rt{font-size:16px;color:var(--txt);font-weight:500;}
+  .rs{font-size:13px;color:var(--txt2);margin-top:1px;}
+  .rv{font-size:15px;color:var(--txt3);white-space:nowrap;display:flex;align-items:center;gap:8px;}
+  .chev{font-size:18px;color:var(--disabled);}
+
+  /* 按钮:默认绝对定位(独立按钮靠 left/top);flex 行内的按钮用 inline position:static */
+  .btn{position:absolute;height:48px;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;
+       border:1px solid var(--border);background:var(--raised);color:var(--txt);font-size:15px;font-weight:600;
+       cursor:pointer;white-space:nowrap;}
+  .btn.pri{background:var(--primary);border-color:transparent;color:#04263a;}
+  .btn.danger{border-color:rgba(239,68,68,.9);color:var(--err);background:rgba(239,68,68,.08);}
+
+  /* 开关 */
+  .tg{position:absolute;width:48px;height:28px;border-radius:14px;background:var(--toggle-off);cursor:pointer;}
+  .tg::after{content:"";position:absolute;top:2px;left:2px;width:24px;height:24px;border-radius:50%;background:#fff;
+             box-shadow:0 2px 4px rgba(0,0,0,.3);}
+  .tg.on{background:var(--primary);}
+  .tg.on::after{left:22px;}
+
+  /* 分段选择 */
+  .seg{position:absolute;height:40px;display:flex;align-items:center;justify-content:center;border-radius:10px;
+       border:1px solid var(--border);background:var(--raised);color:var(--txt2);font-size:13px;cursor:pointer;}
+  .seg.on{background:var(--primary);border-color:transparent;color:#04263a;font-weight:600;}
+
+  /* 状态码点 */
+  .dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:7px;}
+  .ok{background:var(--success);}.busy{background:var(--primary);}.off{background:var(--disabled);}
+  .warn{background:var(--warn);}.err{background:var(--err);}
+
+  /* Slider */
+  .sld{position:absolute;height:6px;border-radius:4px;background:var(--raised);cursor:pointer;}
+  .sld .fill{position:absolute;left:0;top:0;height:100%;border-radius:4px;background:var(--primary);}
+  .sld .knob{position:absolute;top:50%;width:18px;height:18px;border-radius:50%;background:#fff;transform:translate(-50%,-50%);
+             box-shadow:0 2px 6px rgba(0,0,0,.4);}
+
+  .big{font-size:30px;font-weight:700;color:var(--txt);line-height:1;}
+  .lbl{font-size:12px;color:var(--txt2);}
+
+  /* 输入框(通行 passbox) */
+  .passbox{position:absolute;display:flex;align-items:center;border:1px solid var(--border);border-radius:12px;
+           background:var(--raised);overflow:hidden;}
+  .passbox input{flex:1;min-width:0;border:none;background:transparent;color:var(--txt);font-size:14px;padding:0 14px;outline:none;}
+
+  /* Wi-Fi 列表 */
+  .witem{position:absolute;display:flex;align-items:center;gap:12px;height:54px;padding:0 12px;border:1px solid var(--border);
+         border-radius:12px;background:var(--raised);cursor:pointer;}
+  .witem.on{border-color:var(--primary);}
+  .wif{font-size:22px;color:var(--txt3);width:34px;text-align:center;flex:none;}
+  .wname{font-size:16px;color:var(--txt);font-weight:500;line-height:1.2;}
+  .wsec{font-size:12px;color:var(--txt2);}
+
+  /* 连接弹层(覆盖层,绝对定位右下角) */
+  .modal{position:absolute;right:24px;bottom:24px;width:430px;background:var(--surf);border:1px solid var(--primary);
+         border-radius:16px;padding:20px;box-shadow:0 24px 60px rgba(0,0,0,.5);z-index:40;display:none;}
+  .modal.open{display:block;}
+  .status{padding:9px 14px;border-radius:10px;font-size:14px;margin-top:12px;display:none;}
+  .status.show{display:block;}
+  .status.success{background:rgba(34,197,94,.12);color:var(--success);}
+  .status.busy{background:rgba(56,189,248,.12);color:var(--primary);}
+  .status.err{background:rgba(239,68,68,.12);color:var(--err);}
+
+  .logomark{position:absolute;width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,var(--primary),#2a7be0);
+            display:flex;align-items:center;justify-content:center;color:#04263a;font-weight:800;font-size:22px;}
+  .chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:5px 12px;border-radius:999px;
+        border:1px solid var(--border);background:var(--raised);}
+</style>
+</head>
+<body>
+
+<div class="frame">
+  <!-- ================= 顶区带(0..80) ================= -->
+  <div class="hbar">
+    <div class="back" onclick="backHint(this)">←</div>
+    <div class="ptitle">设置<small>SYSTEM SETTINGS</small></div>
+    <div class="tabs" id="tabs">
+      <div class="tab on" data-s="ha" style="left:0">智能家居</div>
+      <div class="tab" data-s="sys" style="left:104px">系统</div>
+      <div class="tab" data-s="net" style="left:208px">网络</div>
+      <div class="tab" data-s="wifi" style="left:312px">Wi-Fi</div>
+      <div class="tab" data-s="cam" style="left:416px">监控</div>
+      <div class="tab" data-s="about" style="left:520px">关于</div>
+    </div>
+  </div>
+
+  <!-- ================= 系统 sys ================= -->
+  <div class="screen" id="sc-sys" style="display:none">
+    <!-- 左:偏好设置 -->
+    <div class="card" style="left:24px;top:100px;width:340px;height:488px">
+      <div class="ctitle">偏好设置<small>语言 · 免扰 · 显示</small></div>
+      <div class="row" style="top:48px;width:300px;height:58px">
+        <span class="ri">文</span><div class="rd"><div class="rt">语言</div><div class="rs">界面显示语言</div></div>
+        <div style="display:flex;gap:8px;">
+          <div class="btn" style="position:static;width:76px;height:44px;background:var(--primary);border-color:transparent;color:#04263a;">简体</div>
+          <div class="btn" style="position:static;width:76px;height:44px;" onclick="dbg(this)">繁體</div>
+        </div>
+      </div>
+      <div class="row" style="top:106px;width:300px;height:58px">
+        <span class="ri">☾</span><div class="rd"><div class="rt">免扰</div><div class="rs">静默振铃与呼叫音</div></div>
+        <div class="tg on" style="left:252px;top:15px" onclick="tgl(this)"></div>
+      </div>
+      <div class="row" style="top:164px;width:300px;height:58px;cursor:default;">
+        <span class="ri">☀</span><div class="rd"><div class="rt">屏幕亮度</div><div class="rs">全局背光</div></div>
+      </div>
+      <div class="sld" style="left:148px;top:200px;width:118px;height:6px"><div class="fill" style="width:80%"></div><div class="knob" style="left:80%"></div></div>
+      <div style="position:absolute;left:272px;top:194px;width:48px;text-align:right;font-size:13px;color:var(--txt3);">80%</div>
+      <div style="position:absolute;left:20px;top:228px;width:300px;height:120px;">
+        <div class="rd"><div class="rt">自动息屏</div><div class="rs">无操作进入锁屏;选「常亮」不自动熄屏</div></div>
+        <div class="seg on" style="left:0;top:44px;width:67px" onclick="seg(this)">常亮</div>
+        <div class="seg" style="left:75px;top:44px;width:67px" onclick="seg(this)">1 分钟</div>
+        <div class="seg" style="left:150px;top:44px;width:67px" onclick="seg(this)">3 分钟</div>
+        <div class="seg" style="left:225px;top:44px;width:67px" onclick="seg(this)">5 分钟</div>
+      </div>
+      <div class="btn" style="left:20px;top:420px;width:148px;height:48px" onclick="statusWarn(this,'重启中…','busy')">重启设备</div>
+      <div class="btn danger" style="left:176px;top:420px;width:144px;height:48px" onclick="statusErr(this,'将清空全部设置并恢复出厂')">恢复出厂设置</div>
+    </div>
+
+    <!-- 右:平台配置 -->
+    <div class="card" style="left:378px;top:100px;width:622px;height:488px">
+      <div class="ctitle">平台配置<small>对讲平台 · 后台</small></div>
+      <div class="row" style="top:52px;width:582px;height:64px;cursor:default;">
+        <span class="ri">№</span><div class="rd"><div class="rt">本机地址</div><div class="rs">本设备系统编码(非 IP)</div></div>
+        <div class="passbox" style="width:200px;height:44px;position:static;right:auto;"><input value="A1101" style="text-align:right;"></div>
+      </div>
+      <div class="row" style="top:116px;width:582px;height:64px;cursor:default;">
+        <span class="ri">⌂</span><div class="rd"><div class="rt">物业中心地址</div><div class="rs">物业后台管理中心</div></div>
+        <div class="passbox" style="width:200px;height:44px;position:static;"><input value="192.168.50.2" style="text-align:right;"></div>
+      </div>
+      <div class="row" style="top:180px;width:582px;height:64px;">
+        <span class="ri">▤</span><div class="rd"><div class="rt">平台服务器</div><div class="rs">对讲平台接入地址</div></div>
+        <div class="passbox" style="width:200px;height:44px;position:static;"><input value="192.168.50.1" style="text-align:right;"></div>
+      </div>
+      <div class="row" style="top:244px;width:582px;height:64px;border-bottom:none;">
+        <span class="ri">◎</span><div class="rd"><div class="rt">管理机地址</div><div class="rs">楼栋 / 管理机</div></div>
+        <div class="passbox" style="width:200px;height:44px;position:static;"><input value="192.168.50.3" style="text-align:right;"></div>
+      </div>
+      <div class="btn pri" style="left:402px;top:316px;width:200px;height:44px">保存</div>
+    </div>
+  </div>
+
+  <!-- ================= 网络 net ================= -->
+  <div class="screen" id="sc-net" style="display:none">
+    <!-- 左:网络接口 -->
+    <div class="card" style="left:24px;top:100px;width:340px;height:300px">
+      <div class="ctitle">网络接口</div>
+      <div class="row" style="top:52px;width:300px;height:58px;cursor:default;"><span class="ri">▤</span><div class="rd"><div class="rt">连接方式</div></div><span class="rv" style="margin-left:auto">Ethernet</span></div>
+      <div class="row" style="top:110px;width:300px;height:58px;cursor:default;border-bottom:none;"><span class="ri">◎</span><div class="rd"><div class="rt">网络状态</div></div><span class="rv" style="margin-left:auto"><span class="dot ok"></span>已连接</span></div>
+      <div class="row" style="top:168px;width:300px;height:58px;border-top:1px solid rgba(38,50,65,.6);border-bottom:none;"><span class="ri">⚙</span><div class="rd"><div class="rt">配置模式</div><div class="rs">DHCP 自动 / Static 手动</div></div></div>
+      <div class="btn" id="ndhcp" style="left:24px;top:226px;width:142px;height:44px;background:var(--primary);border-color:transparent;color:#04263a;" onclick="setMode(1)">DHCP</div>
+      <div class="btn" id="nstatic" style="left:174px;top:226px;width:142px;height:44px;" onclick="setMode(0)">STATIC</div>
+      <div class="lbl" id="modenote" style="position:absolute;left:24px;top:282px;">DHCP 模式下地址由路由器自动分配</div>
+    </div>
+    <!-- 右:地址配置 -->
+    <div class="card" style="left:378px;top:100px;width:622px;height:300px">
+      <div class="ctitle">地址配置</div>
+      <div class="row" style="top:60px;width:582px;height:52px;cursor:default;"><div class="rd"><div class="rt">IP 地址</div><div class="rs">本机 IPv4</div></div>
+        <div class="passbox" style="width:250px;height:44px;position:static;"><input value="192.168.50.247" style="text-align:right;"></div></div>
+      <div class="row" style="top:116px;width:582px;height:52px;"><div class="rd"><div class="rt">子网掩码</div></div>
+        <div class="passbox" style="width:250px;height:44px;position:static;"><input value="255.255.255.0" style="text-align:right;"></div></div>
+      <div class="row" style="top:172px;width:582px;height:52px;"><div class="rd"><div class="rt">网关</div></div>
+        <div class="passbox" style="width:250px;height:44px;position:static;"><input value="192.168.50.1" style="text-align:right;"></div></div>
+      <div class="row" style="top:228px;width:582px;height:52px;border-bottom:none;"><div class="rd"><div class="rt">DNS</div></div>
+        <div class="passbox" style="width:250px;height:44px;position:static;"><input value="223.5.5.5" style="text-align:right;"></div></div>
+    </div>
+    <!-- 底部操作行 -->
+    <div class="card" style="left:24px;top:412px;width:976px;height:120px">
+      <div class="btn" style="left:20px;top:36px;width:160px;height:48px" onclick="statusBusyP(this)">重新连接</div>
+      <span class="chip" style="position:absolute;left:200px;top:58px;font-size:12px;">修改后点击「应用」写入系统并即时生效</span>
+      <div class="btn pri" style="left:796px;top:36px;width:160px;height:48px" onclick="applyBtn(this)">应用</div>
+    </div>
+  </div>
+
+  <!-- ================= Wi-Fi ================= -->
+  <div class="screen" id="sc-wifi" style="display:none">
+    <!-- 左:当前连接 -->
+    <div class="card" style="left:24px;top:100px;width:340px;height:300px">
+      <div class="ctitle">Wi-Fi <span class="chip" style="margin-left:8px;"><span class="dot ok"></span>已连接</span></div>
+      <div style="position:absolute;left:20px;top:48px;width:300px;height:52px;">
+        <div style="font-size:40px;color:var(--primary);position:absolute;left:0;top:0;">◉</div>
+        <div style="position:absolute;left:56px;top:2px;"><div class="wname" style="font-size:18px;">Home-WiFi</div><div class="wsec">2.4 GHz · <span style="color:var(--success);">已连接</span></div></div>
+      </div>
+      <div style="position:absolute;left:20px;top:108px;width:300px;height:92px;background:var(--raised);border:1px solid var(--border);border-radius:12px;padding:10px 14px;">
+        <div style="display:flex;justify-content:space-between;font-size:14px;color:var(--txt2);"><span>信号强度</span><span style="color:var(--txt3);">优秀</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:14px;margin-top:8px;color:var(--txt2);"><span>IP 地址</span><span style="color:var(--txt3);">192.168.50.102</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:14px;margin-top:8px;color:var(--txt2);"><span>安全类型</span><span style="color:var(--txt3);">WPA2</span></div>
+      </div>
+      <div class="btn danger" style="left:20px;top:236px;width:300px;height:48px" onclick="statusWarn(this,'已断开 Home-WiFi','busy')">断开连接</div>
+    </div>
+    <!-- 右:可用网络 -->
+    <div class="card" style="left:378px;top:100px;width:622px;height:300px">
+      <div class="ctitle" style="position:absolute;">可用 Wi-Fi</div>
+      <div class="btn" style="left:502px;top:8px;width:100px;height:40px;font-size:14px;" onclick="scan(this)">刷新</div>
+      <div class="witem on" style="left:20px;top:58px;width:582px" onclick="openConnect('Home-WiFi')">
+        <div class="wif">◉</div><div style="flex:1"><div class="wname">Home-WiFi</div><div class="wsec">WPA2 / WPA3</div></div>
+        <span class="chip">已连接</span></div>
+      <div class="witem" style="left:20px;top:118px;width:582px" onclick="openConnect('Home-5G')">
+        <div class="wif">◉</div><div style="flex:1"><div class="wname">Home-5G</div><div class="wsec">WPA2</div></div>
+        <span class="chip">良好</span></div>
+      <div class="witem" style="left:20px;top:178px;width:582px" onclick="openConnect('Guest-WiFi')">
+        <div class="wif">◉</div><div style="flex:1"><div class="wname">Guest-WiFi</div><div class="wsec">WPA2</div></div>
+        <span class="chip">一般</span></div>
+      <div class="witem" style="left:20px;top:238px;width:582px" onclick="openConnect('SmartHome')">
+        <div class="wif">◉</div><div style="flex:1"><div class="wname">SmartHome</div><div class="wsec">Open</div></div>
+        <span class="chip">较弱</span></div>
+    </div>
+    <!-- 高级行 -->
+    <div class="card" style="left:24px;top:412px;width:976px;height:176px">
+      <div class="row" style="top:30px;width:936px;height:58px;"><span class="ri">↕</span><div class="rd"><div class="rt">自动连接</div><div class="rs">启动后自动连接已存网络</div></div>
+        <div class="tg on" style="left:888px;top:15px" onclick="tgl(this)"></div></div>
+      <div class="row" style="top:88px;width:936px;height:58px;border-bottom:none;"><span class="ri">⌦</span><div class="rd"><div class="rt">忘记当前网络</div><div class="rs">清除 Home-WiFi 的已存密码</div></div><span class="rv" style="margin-left:auto"><span class="chev">›</span></span></div>
+    </div>
+
+    <!-- 连接弹层(覆盖) -->
+    <div class="modal" id="connModal">
+      <div style="display:flex;justify-content:space-between;margin-bottom:14px;"><span style="font-size:16px;font-weight:600;">连接到 Wi-Fi</span><span style="cursor:pointer;color:var(--txt2);" onclick="closeConnect()">✕</span></div>
+      <div class="wname" style="font-size:17px;margin-bottom:12px;" id="connSsid">Home-5G</div>
+      <div class="passbox" style="position:relative;left:0;top:0;width:auto;height:52px;margin-bottom:0;">
+        <input type="password" id="pw" placeholder="输入密码" value="••••••••••" onfocus="kb(this)">
+        <span style="width:48px;flex:none;text-align:center;cursor:pointer;color:var(--txt2);" onclick="eyetgl(this)">◉◉</span>
+      </div>
+      <div class="status busy" id="connStatus"></div>
+      <div style="display:flex;gap:12px;margin-top:18px;">
+        <div class="btn ghost" style="position:static;flex:1;" onclick="closeConnect()">取消</div>
+        <div class="btn pri" style="position:static;flex:1;" onclick="doConnect(this)">连接</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 智能家居 ha(默认) ================= -->
+  <div class="screen" id="sc-ha" style="display:block">
+    <div class="card" style="left:24px;top:100px;width:340px;height:488px">
+      <div class="ctitle">Home Assistant</div>
+      <div class="row" style="top:48px;width:300px;height:58px;cursor:default;"><span class="rv" style="font-size:20px;color:var(--txt);margin-left:6px;">智能家居</span><span style="flex:1"></span><span class="chip"><span class="dot ok"></span>已连接</span></div>
+      <div class="row" style="top:106px;width:300px;height:58px;"><span class="ri">⌂</span><div class="rd"><div class="rt">服务器地址</div></div><span class="rv" style="margin-left:auto">192.168.50.1:8123</span></div>
+      <div class="row" style="top:164px;width:300px;height:58px;border-bottom:none;"><span class="ri">◎</span><div class="rd"><div class="rt">连接状态</div></div><span class="rv" style="margin-left:auto"><span class="dot ok"></span>在线</span></div>
+      <div style="position:absolute;left:20px;top:236px;width:146px;height:96px;background:var(--raised);border:1px solid var(--border);border-radius:12px;padding:14px;text-align:center;">
+        <div class="big">24</div><div class="lbl" style="margin-top:4px;">实体数量</div></div>
+      <div style="position:absolute;left:174px;top:236px;width:146px;height:96px;background:var(--raised);border:1px solid var(--border);border-radius:12px;padding:14px;text-align:center;">
+        <div class="big" style="color:var(--success);">23</div><div class="lbl" style="margin-top:4px;">在线设备</div></div>
+    </div>
+    <div class="card" style="left:378px;top:100px;width:622px;height:180px">
+      <div class="ctitle">同步</div>
+      <div class="btn" style="left:20px;top:54px;width:582px;height:48px;justify-content:flex-start;padding:0 18px;" onclick="statusBusyP(this)">同步设备 <span style="flex:1"></span><span class="chev">›</span></div>
+      <div class="btn" style="left:20px;top:110px;width:582px;height:48px;justify-content:flex-start;padding:0 18px;" onclick="statusBusyP(this)">重新连接 <span style="flex:1"></span><span class="chev">›</span></div>
+    </div>
+    <div class="card" style="left:378px;top:294px;width:622px;height:294px">
+      <div class="ctitle">说明</div>
+      <p style="position:absolute;left:20px;top:48px;width:582px;font-size:13px;color:var(--txt2);line-height:1.7;margin:0;">
+        通过 Home Assistant API 同步实体并生成首页卡片,实体全量自动发现、在线/离线实时区分。<br>
+        更多实体管理请<span style="color:var(--txt3);font-weight:600;">从 Web 管理平台控制</span>:</p>
+      <div style="position:absolute;left:20px;top:172px;width:582px;height:88px;background:var(--raised);border:1px solid var(--border);border-radius:12px;padding:14px 16px;display:flex;align-items:center;gap:12px;">
+        <span style="font-size:22px;color:var(--primary);">⌂</span>
+        <div><div style="font-size:15px;color:var(--txt);font-weight:500;">本机管理地址</div><div style="font-size:12px;color:var(--txt2);">请在局域网浏览器访问</div></div>
+        <div style="flex:1"></div>
+        <div style="font-family:Consolas,monospace;font-size:17px;color:var(--primary);font-weight:600;">192.168.50.247:8080</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 监控 cam ================= -->
+  <div class="screen" id="sc-cam" style="display:none">
+    <div class="card" style="left:24px;top:100px;width:340px;height:320px">
+      <div class="ctitle">添加监控</div>
+      <div style="position:absolute;left:20px;top:52px;width:300px;"><div class="rt">监控名称</div><div class="rs">如:正门 / 大堂 / 车库</div></div>
+      <div class="passbox" style="left:20px;top:96px;width:292px;height:44px;"><input placeholder="监控名称"></div>
+      <div style="position:absolute;left:20px;top:152px;width:300px;"><div class="rt">监控地址</div><div class="rs">RTSP / Onvif 拉流地址</div></div>
+      <div class="passbox" style="left:20px;top:196px;width:292px;height:44px;"><input placeholder="rtsp://ip:554/stream"></div>
+      <div class="btn pri" style="left:20px;top:258px;width:292px;height:48px" onclick="addCam(this)">添加监控</div>
+    </div>
+    <div class="card" style="left:378px;top:100px;width:622px;height:320px">
+      <div class="ctitle">已配置监控 <small id="camcount">2 路</small></div>
+      <div id="camlist">
+        <div class="card" style="left:20px;top:56px;width:582px;height:78px;background:var(--raised);display:flex;align-items:center;gap:12px;padding:0 16px;margin:0;">
+          <span style="font-size:24px;color:var(--primary);">◉</span>
+          <div style="flex:1"><div style="font-size:15px;color:var(--txt);font-weight:500;">正门</div><div style="font-size:12px;color:var(--txt2);">rtsp://192.168.50.10:554/stream</div></div>
+          <span class="chip"><span class="dot ok"></span>在线</span>
+          <div class="btn" style="position:static;width:76px;height:40px;color:var(--err);background:rgba(239,68,68,.08);border-color:rgba(239,68,68,.8);" onclick="delCam(this)">删除</div>
+        </div>
+        <div class="card" style="left:20px;top:142px;width:582px;height:78px;background:var(--raised);display:flex;align-items:center;gap:12px;padding:0 16px;margin:0;">
+          <span style="font-size:24px;color:var(--warn);">◎</span>
+          <div style="flex:1"><div style="font-size:15px;color:var(--txt);font-weight:500;">大堂</div><div style="font-size:12px;color:var(--txt2);">rtsp://192.168.50.11:554/stream</div></div>
+          <span class="chip"><span class="dot warn"></span>离线</span>
+          <div class="btn" style="position:static;width:76px;height:40px;color:var(--err);background:rgba(239,68,68,.08);border-color:rgba(239,68,68,.8);" onclick="delCam(this)">删除</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 关于 about ================= -->
+  <div class="screen" id="sc-about" style="display:none">
+    <div class="logomark" style="left:486px;top:120px">LE</div>
+    <div style="position:absolute;left:0;top:184px;width:1024px;text-align:center;font-size:30px;font-weight:700;color:var(--txt);">家庭中控</div>
+    <div style="position:absolute;left:0;top:234px;width:1024px;text-align:center;font-size:14px;color:var(--txt2);">Smart Home Panel</div>
+    <div class="card" style="left:302px;top:264px;width:420px;height:212px;">
+      <div style="position:absolute;left:20px;top:8px;width:380px;height:46px;"><span style="font-size:14px;color:var(--txt2);">固件</span><span style="position:absolute;right:0;font-size:15px;color:var(--txt3);">V1.0.0</span></div>
+      <div style="position:absolute;left:20px;top:56px;width:380px;height:46px;"><span style="font-size:14px;color:var(--txt2);">硬件</span><span style="position:absolute;right:0;font-size:15px;color:var(--txt3);">Model XXXX</span></div>
+      <div style="position:absolute;left:20px;top:104px;width:380px;height:46px;"><span style="font-size:14px;color:var(--txt2);">设备ID</span><span style="position:absolute;right:0;font-size:15px;color:var(--txt3);font-family:Consolas,monospace;">A1101</span></div>
+      <div style="position:absolute;left:20px;top:152px;width:380px;height:46px;"><span style="font-size:14px;color:var(--txt2);">制造商</span><span style="position:absolute;right:0;font-size:15px;color:var(--txt3);">LEELEN</span></div>
+    </div>
+    <div style="position:absolute;left:0;top:504px;width:1024px;text-align:center;font-size:12px;color:var(--disabled);">© 2026 LEELEN · 立林</div>
+  </div>
+</div>
+
+<script>
+  // Tab 切换
+  var tabs=document.querySelectorAll('.tab');
+  function show(s){
+    document.querySelectorAll('.screen').forEach(x=>x.style.display='none');
+    var el=document.getElementById('sc-'+s); if(el) el.style.display='block';
+    tabs.forEach(t=>{ t.classList.toggle('on', t.dataset.s===s); });
+  }
+  tabs.forEach(t=>t.onclick=()=>show(t.dataset.s));
+
+  function tgl(el){ el.classList.toggle('on'); }
+  function seg(el){
+    var sup=el.style.left&&el.parentNode.querySelectorAll('.seg')||[];
+    // 单选:同容器内的 .seg
+    var g=el.parentNode.querySelectorAll('.seg'); g.forEach(function(s){ s.classList.toggle('on', s===el); });
+  }
+  function dbg(el){ }
+  function backHint(){ window.parent&&window.parent.postMessage?window.parent.postMessage('back','*'):void 0; }
+  function statusBusyP(btn){ btn.style.filter='brightness(1.1)'; }
+  function statusWarn(btn,msg){ }
+  function statusErr(btn,msg){ alert(msg); }
+  function scan(btn){ btn.style.opacity=.6; setTimeout(()=>{ btn.style.opacity=1; },1200); }
+  function addCam(btn){ var lst=document.getElementById('camlist'); var n=lst.children.length+1;
+    var d=document.createElement('div'); d.className='card';
+    d.style.cssText='left:20px;top:'+(56+(n-1)*86)+'px;width:582px;height:78px;background:var(--raised);display:flex;align-items:center;gap:12px;padding:0 16px;margin:0;';
+    d.innerHTML='<span style="font-size:24px;color:var(--primary);">◁</span>'+
+      '<div style="flex:1"><div style="font-size:15px;color:var(--txt);font-weight:500;">新监控 '+n+'</div>'+
+      '<div style="font-size:12px;color:var(--txt2);">rtsp://192.168.50.x:554/stream</div></div>'+
+      '<span class="chip"><span class="dot ok"></span>在线</span>'+
+      '<div class="btn" style="position:static;width:76px;height:40px;color:var(--err);background:rgba(239,68,68,.08);border-color:rgba(239,68,68,.8);" onclick="delCam(this)">删除</div>';
+    lst.appendChild(d);
+    document.getElementById('camcount').textContent=(n)+' 路';
+  }
+  function delCam(btn){ var card=btn.closest('.card'); if(card&&card.parentNode) card.parentNode.removeChild(card);
+    document.getElementById('camcount').textContent=document.getElementById('camlist').children.length+' 路'; }
+  function setMode(dhcp){
+    var d=document.getElementById('ndhcp'), s=document.getElementById('nstatic');
+    function paint(btn,on){ btn.style.background=on?'var(--primary)':'var(--raised)';
+      btn.style.borderColor=on?'transparent':'var(--border)'; btn.style.color=on?'#04263a':'var(--txt)'; }
+    paint(d,dhcp); paint(s,!dhcp);
+    document.getElementById('modenote').textContent =
+      dhcp?'DHCP 模式下地址由路由器自动分配':'STATIC 手动设置静态地址,不自动获取';
+    document.querySelectorAll('#sc-net .passbox input').forEach(function(i){
+      i.disabled=dhcp; i.style.opacity=dhcp?0.45:1; i.style.color=dhcp?'var(--disabled)':'var(--txt)';
+    });
+  }
+  function applyBtn(btn){ btn.textContent='已应用 ✓'; setTimeout(function(){ btn.textContent='应用'; },1200); }
+  function openConnect(ssid){ document.getElementById('connSsid').textContent=ssid;
+    document.getElementById('connModal').classList.add('open'); }
+  function closeConnect(){ document.getElementById('connModal').classList.remove('open'); }
+  function eyetgl(el){ var i=document.getElementById('pw');
+    i.type=i.type==='password'?'text':'password'; }
+  function doConnect(btn){ var st=document.getElementById('connStatus'); st.className='status busy show';
+    st.innerHTML='正在连接到网络…'; btn.style.opacity=.7;
+    setTimeout(()=>{ st.className='status success show'; st.innerHTML='✓ 已连接'; btn.style.opacity=1;
+      setTimeout(closeConnect,900); },1600); }
+  function kb(input){ console.log('[design] 焦点:弹软键盘'); }
+</script>
+</body>
+</html>

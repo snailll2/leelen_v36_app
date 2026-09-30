@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1024,height=600,initial-scale=1">
+<title>AK37E 主页 UI 1:1 预览 (1024×600)</title>
+<style>
+  /* ===== 与 ic_types.h CLR_* 真色板一致(Dark Modern) ===== */
+  :root{
+    --bg:#070A10;      /* CLR_BG     深邃藏青底 */
+    --surface:#141A24; /* CLR_SURFACE 卡片面 */
+    --surface2:#1C2430;/* CLR_SURFACE2 抬升渐变上端 */
+    --border:#222A37;  /* CLR_BORDER */
+    --primary:#38BDF8; /* CLR_PRIMARY sky */
+    --accent:#FBBF24;  /* CLR_ACCENT amber */
+    --danger:#F87171;  /* CLR_DANGER rose */
+    --ok:#34D399;      /* CLR_OK emerald */
+    --teal:#2DD4BF;    /* CLR_TEAL teal */
+    --violet:#A78BFA;  /* 梯控紫(默认8宫格) */
+    --text:#F1F5F9;    /* CLR_TEXT_ON */
+    --text2:#94A3B8;   /* CLR_TEXT_OFF */
+
+    /* 8 宫格功能色(ic_home_layout_default clr[]) */
+    --c-talk:#38BDF8;   --c-monitor:#2DD4BF; --c-elev:#A78BFA; --c-alarm:#F87171;
+    --c-record:#34D399; --c-settings:#38BDF8; --c-ha:#FBBF24; --c-unlock:#F87171;
+
+    /* 环境四格(ic_home.c s_env[]) */
+    --e-temp:#FBBF24; --e-humid:#2DD4BF; --e-pm25:#38BDF8; --e-hcho:#34D399;
+  }
+  *{box-sizing:border-box; margin:0; padding:0; user-select:none;}
+  body{background:#04060a; display:flex; justify-content:center; align-items:center;
+       min-height:100vh; font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;}
+  canvas-here{display:none}
+
+  /* ===== 设备帧 1024×600 ===== */
+  .frame{
+    width:1024px; height:600px; position:relative; background:var(--bg);
+    border-radius:6px; overflow:hidden; box-shadow:0 20px 60px rgba(0,0,0,.6);
+  }
+
+  /* ---------- 顶栏左区: 时间 + 日期 ---------- */
+  .clock{position:absolute; left:24px; top:8px; color:var(--text);
+         font-size:28px; font-weight:600; letter-spacing:1px;}
+  .date {position:absolute; left:24px; top:46px; color:var(--text2); font-size:16px;}
+
+  /* ---------- 顶栏右区: 环境四格 ---------- */
+  .env{position:absolute; top:16px; color:var(--text); font-size:16px; display:flex;
+       align-items:center; gap:0;}
+  .env .item{display:flex; align-items:baseline; white-space:nowrap;}
+  .env .ic{font-size:17px; margin-right:5px;}
+  .env .dot{width:9px;height:9px;border-radius:50%;margin-right:6px;align-self:center;}
+
+  /* ---------- 顶栏右区: 状态 chips ---------- */
+  .chip{position:absolute; top:14px; display:flex; align-items:center; gap:6px;
+        color:var(--text); font-size:15px; background:var(--surface);
+        border:1px solid rgba(34,42,55,.5); border-radius:999px; padding:5px 12px;}
+  .chip .dot{width:7px;height:7px;border-radius:50%;}
+  .bell{right:20px;}                 /* LV_ALIGN_TOP_RIGHT -20 */
+  .wifi{right:118px;}                /* OUT_LEFT_MID of bell -10(近似) */
+
+  /* ---------- 问候 ---------- */
+  .greet{position:absolute; left:26px; top:82px; color:var(--text);
+         font-size:24px; font-weight:600;}
+  .greetsub{position:absolute; left:26px; top:114px; color:var(--text2); font-size:16px;}
+
+  /* ---------- 宫格区: 一格=一个功能磁贴 ---------- */
+  .grid{position:absolute; left:26px; top:132px; width:972px; height:428px;}
+  .tile{position:absolute; border-radius:22px;              /* radius 22(修后) */
+        background:linear-gradient(180deg,var(--surface),var(--surface2));
+        border:1px solid var(--border); padding:0; overflow:hidden;}
+  /* 功能色渐变叠层(已去掉:配色不好看,与 C 同步回退为纯色抬升面) */
+  .tile::before{display:none; content:""; position:absolute; inset:0; border-radius:inherit;
+        background:linear-gradient(180deg, var(--ct) 0%, color-mix(in srgb,var(--ct) 35%, transparent) 28%,
+                                   transparent 68%);
+        opacity:.85; pointer-events:none;}
+  .tile .ico{position:absolute; left:20px; top:22px; width:58px; height:58px;
+             border-radius:20px; display:flex; align-items:center; justify-content:center;
+             font-size:26px;}
+  .tile .nm{position:absolute; left:20px; bottom:42px; color:var(--text); font-size:16px;}
+  .tile .ds{position:absolute; left:20px; bottom:14px; color:var(--text2); font-size:14px;}
+
+  /* 底部页码圆点(仅多屏显示;默认单屏则不显示) */
+  .dots{position:absolute; bottom:16px; width:100%; display:flex; justify-content:center; gap:14px;}
+  .dots .d{width:8px;height:8px;border-radius:50%; background:var(--border);}
+  .dots .d.on{background:var(--primary);}
+</style>
+</head>
+<body>
+<div class="frame">
+
+  <!-- ================= 顶栏左: 时间 / 日期 ================= -->
+  <div class="clock">09:42</div>
+  <div class="date">2026年09月14日 星期一</div>
+
+  <!-- ================= 顶栏右: 环境四格(ic_home_make_envbar) ================= -->
+  <div class="env" style="right:170px;">   <!-- XR = IC_W-170 -->
+    <div class="item" style="margin-right:24px;">
+      <span class="dot" style="background:var(--e-temp)"></span>
+      <span style="color:var(--e-temp)">温度</span>
+      <span style="color:var(--e-temp);margin-left:4px;">25.3℃</span>
+    </div>
+    <div class="item" style="margin-right:24px;">
+      <span class="dot" style="background:var(--e-humid)"></span>
+      <span style="color:var(--e-humid)">湿度</span>
+      <span style="color:var(--e-humid);margin-left:4px;">58%</span>
+    </div>
+    <div class="item" style="margin-right:24px;">
+      <span class="dot" style="background:var(--e-pm25)"></span>
+      <span style="color:var(--e-pm25)">PM2.5</span>
+      <span style="color:var(--e-pm25);margin-left:4px;">26</span>
+    </div>
+    <div class="item">
+      <span class="dot" style="background:var(--e-hcho)"></span>
+      <span style="color:var(--e-hcho)">甲醛</span>
+      <span style="color:var(--e-hcho);margin-left:4px;">0.02 ppm</span>
+    </div>
+  </div>
+
+  <!-- ================= 顶栏右: 状态 chips ================= -->
+  <div class="chip bell"><span class="dot" style="background:var(--text)"></span> 已静音</div>
+  <div class="chip wifi"><span class="dot" style="background:var(--ok)"></span> 已联网</div>
+
+  <!-- ================= 问候 ================= -->
+  <div class="greet">你好,欢迎回家</div>
+  <div class="greetsub">室内机已就绪 · 12 个设备在线</div>
+
+  <!-- ================= 宫格: 默认 4×2 八功能(单屏) =================
+       cw=234 ch=208 gap=12, 步进 246/220; 屏幕原点(26,132)。
+       格内三叠: 图标块58×58@(20,22) / 主标 bottom-42 / 副标 bottom-14 -->
+  <div class="grid">
+
+    <!-- i0 对讲 -->
+    <div class="tile" style="--ct:#38BDF8; left:0px;   top:0px;   width:234px; height:208px;">
+      <div class="ico" style="background:rgba(56,189,248,.26); color:var(--c-talk);">☎</div>
+      <div class="nm">对讲</div><div class="ds">门口机呼叫</div>
+    </div>
+    <!-- i1 监控 -->
+    <div class="tile" style="--ct:#2DD4BF; left:246px; top:0px;   width:234px; height:208px;">
+      <div class="ico" style="background:rgba(45,212,191,.26); color:var(--c-monitor);">▶</div>
+      <div class="nm">监控</div><div class="ds">实时预览</div>
+    </div>
+    <!-- i2 梯控 -->
+    <div class="tile" style="--ct:#A78BFA; left:492px; top:0px;   width:234px; height:208px;">
+      <div class="ico" style="background:rgba(167,139,250,.26); color:var(--c-elev);">▲</div>
+      <div class="nm">梯控</div><div class="ds">联动呼叫</div>
+    </div>
+    <!-- i3 报警 -->
+    <div class="tile" style="--ct:#F87171; left:738px; top:0px;   width:234px; height:208px;">
+      <div class="ico" style="background:rgba(248,113,113,.26); color:var(--c-alarm);">⚠</div>
+      <div class="nm">报警</div><div class="ds">防区布防</div>
+    </div>
+    <!-- i4 记录 -->
+    <div class="tile" style="--ct:#34D399; left:0px;   top:220px; width:234px; height:208px;">
+      <div class="ico" style="background:rgba(52,211,153,.26); color:var(--c-record);">☰</div>
+      <div class="nm">记录</div><div class="ds">抓拍 · 日志</div>
+    </div>
+    <!-- i5 设置 -->
+    <div class="tile" style="--ct:#38BDF8; left:246px; top:220px; width:234px; height:208px;">
+      <div class="ico" style="background:rgba(56,189,248,.26); color:var(--c-settings);">⚙</div>
+      <div class="nm">设置</div><div class="ds">网络 · 显示</div>
+    </div>
+    <!-- i6 智能家居 -->
+    <div class="tile" style="--ct:#FBBF24; left:492px; top:220px; width:234px; height:208px;">
+      <div class="ico" style="background:rgba(251,191,36,.26);  color:var(--c-ha);">⌂</div>
+      <div class="nm">智能家居</div><div class="ds">12 设备</div>
+    </div>
+    <!-- i7 开锁 -->
+    <div class="tile" style="--ct:#F87171; left:738px; top:220px; width:234px; height:208px;">
+      <div class="ico" style="background:rgba(248,113,113,.26); color:var(--c-unlock);">⏻</div>
+      <div class="nm">开锁</div><div class="ds">一键开门</div>
+    </div>
+
+  </div>
+
+  <!-- 页码圆点: 默认单屏不显示(保留注释参考)
+  <div class="dots"><span class="d on"></span><span class="d"></span></div>
+  -->
+
+</div>
+</body>
+</html>

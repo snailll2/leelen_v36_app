@@ -1,0 +1,52 @@
+--- a/driver_src/AtbmWifi_Driver_SVN20816_LMAC14449_20220606/hal_apollo/mac80211/special_filter.c
++++ b/driver_src/AtbmWifi_Driver_SVN20816_LMAC14449_20220606/hal_apollo/mac80211/special_filter.c
+@@ -68,7 +68,16 @@
+ 		else
+ 			freq = rx_status->freq;
+ 
+-		memcpy(ssid,elems.ssid,elems.ssid_len);
++		/* ★ 栈溢出修复(2026-09-23):ssid_len 来自收到的帧,原代码直接 memcpy 进 32B 栈缓冲
++		 * 且不补终止符 → 帧可控长度写栈、随后 %s 还越界读。真机:帧文本覆盖内核栈返回地址
++		 * → __probe_kernel_read oops → 随机受害驱动 panic(oops 见 imaging/captures/)。 */
++		{
++			int sl = elems.ssid_len;
++			if (sl > (int)sizeof ssid - 1) sl = (int)sizeof ssid - 1;
++			if (sl < 0) sl = 0;
++			memcpy(ssid, elems.ssid, sl);
++			ssid[sl] = 0;
++		}
+ 		freq = (freq-2407)/5;
+ 
+ 		ie = atbm_ieee80211_find_ie(ATBM_WLAN_EID_PRIVATE,mgmt->u.beacon.variable,
+@@ -77,7 +86,14 @@
+ 		
+ 		if(ie){
+ 			char special_data[255]={0};
+-			memcpy(special_data,ie+2,ie[1]);
++			/* 同上:ie[1] 是帧里的 IE 长度,满填 255 则无终止符 → %s 越界读 */
++			{
++				int dl = ie[1];
++				if (dl > (int)sizeof special_data - 1) dl = (int)sizeof special_data - 1;
++				if (dl < 0) dl = 0;
++				memcpy(special_data,ie+2,dl);
++				special_data[dl] = 0;
++			}
+ 			atbm_printk_err("[beacon] from [%pM] channel[%d] ssid[%s] ie[%d][%d][%s]\n",mgmt->bssid,freq,ssid,ie[0],ie[1],special_data);
+ 		}else{
+ 			atbm_printk_err("[beacon] from [%pM] channel[%d] ssid[%s] \n",mgmt->bssid,freq,ssid);
+@@ -106,7 +122,14 @@
+ 		
+ 		if(ie){
+ 			char special_data[255]={0};
+-			memcpy(special_data,ie+2,ie[1]);
++			/* 同上:ie[1] 是帧里的 IE 长度,满填 255 则无终止符 → %s 越界读 */
++			{
++				int dl = ie[1];
++				if (dl > (int)sizeof special_data - 1) dl = (int)sizeof special_data - 1;
++				if (dl < 0) dl = 0;
++				memcpy(special_data,ie+2,dl);
++				special_data[dl] = 0;
++			}
+ 			atbm_printk_err("[probereq] from [%pM] channel[%d] special ie[%d][%d][%s]\n",mgmt->sa,freq,ie[0],ie[1],special_data);
+ 
+ 		}else

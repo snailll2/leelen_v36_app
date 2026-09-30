@@ -1,0 +1,213 @@
+#!/bin/sh
+
+function get_partition_dev()
+{
+	mtdblockid=`cat /proc/mtd | grep -E "\"$1\"$" | grep -E -o "mtd[0-9]+" | grep -E -o "[0-9]+"`
+	if [ "$mtdblockid" != "" ];then
+		echo "/dev/mtdblock$mtdblockid"
+	else
+		echo ""
+	fi
+}
+
+# mount usr file-system.
+# RAM/initramfs 启动时 /usr 已内嵌新 app,跳过挂载旧分区;
+# 真实 flash 引导时 /usr 为空才挂载 APP 分区。
+#/bin/mount -t squashfs /dev/mtdblock7 /usr
+partition_app=`get_partition_dev APP`
+if [ "$partition_app" != "" ] && [ ! -x /usr/bin/leelen_intercom ];then
+	echo "/bin/mount -t squashfs $partition_app /usr"
+	/bin/mount -t squashfs $partition_app /usr
+fi
+
+# mount jffs2 file-system.
+#/bin/mount -t jffs2 /dev/mtdblock6 /etc/config
+partition_config=`get_partition_dev CONFIG`
+if [ "$partition_config" != "" ];then
+	echo "/bin/mount -t jffs2 $partition_config /etc/config"
+	/bin/mount -t jffs2 $partition_config /etc/config
+fi
+
+echo "starting mdev..."
+/bin/echo /sbin/mdev > /proc/sys/kernel/hotplug
+mdev -s
+
+# note: can't recommend running other app before `mount` command.
+
+# Load the I2C adapter driver NOW. ak_i2c.ko registers i2c0/i2c2 and is what
+# the built-in goodix touch driver binds against; on RAM boot main.sh's own
+# insmod of it isn't reliably reached, so if it's absent the touch bus is dead.
+# Loaded here it binds goodix deterministically before the app starts.
+insmod /usr/modules/ak_i2c.ko combined_format=1 2>/dev/null
+
+# ============================================================================
+# 关键驱动直接内联(2026-09-13):main.sh 在 RAM boot 偶发"Text file busy"整个
+# 不执行(已实测一次:rc.local:49 的 `main.sh &` 报 Text file busy → ak_fb/
+# ak_gui/ak_ion/ak_eth 全没 insmod → 无 /dev/tde、无 /dev/fb0 → app 在
+# vo.c anyka_vo_init 的 ak_tde_open() 处 exit(-1) 整机死,web/实体引擎全无)。
+# 与 ak_i2c 同理,把 app 必需的关键模块提前内联,确保屏幕+触摸+网络+HA 引擎
+# 不依赖 main.sh 是否跑成。顺序/参数与 main.sh 严格一致:
+#   1) pwm mux (pin82)  背光基础(main.sh 原句 devmem 0x0800017C 32 0x1240)
+#   2) ak_fb.ko          /dev/fb0,ak_vo_open() 依赖,lcd_ctl_force_init=1 防 mipi
+#   3) ak_pwm_char.ko    /sys/class/pwm/pwmchip0/pwm0,屏幕背光亮度
+#   4) ak_ion.ko         /dev/ion,GUI/TDE 的 ION 内存前驱;照 main.sh 用 timeout 兜底防卡死
+#   5) ak_gui.ko         /dev/gui + /dev/tde —— ak_tde_open()/ak_vo_open() 全赖它
+#   6) ak_eth.ko         eth0,Web 管理页/HA 连接的网络底座
+#   7) ak_uio.ko         /dev/uio0/uio1 —— 视频编码/解码寄存器的 UIO 设备。
+#       /api/frame(硬件 JPEG 抓帧)的 ak_venc_open 靠它 map 0x20018000;
+#       若不内联而只靠 main.sh 89 行后台加载,app 先起、web 一拉 /api/frame
+#       map 失败写未映射寄存器 → SIGSEGV 整进程崩。2026-09-16 修复。
+# 若 main.sh 最终也跑成,重复 insmod 会无害地返回错误并继续。
+# ============================================================================
+devmem 0x0800017C 32 0x1240 2>/dev/null || true
+insmod /usr/modules/ak_fb.ko lcd_ctl_force_init=1
+insmod /usr/modules/ak_pwm_char.ko
+timeout 6 insmod /usr/modules/ak_ion.ko || true
+insmod /usr/modules/ak_gui.ko
+insmod /usr/modules/ak_uio.ko
+insmod /usr/modules/ak_eth.ko
+
+ifconfig lo 127.0.0.1
+
+# ============================================================================
+# 控制台日志降噪(2026-09-23 实测,务必在前部):ak_pcm/ADC 驱动每次缓冲都 printk,
+# 经 115200 控制台同步输出会把内核拖慢(WiFi 丢包 33%/4.3s 停顿)。console loglevel
+# 压到 1(KERN_ALERT)后同一链路降到 3-8%。dmesg 仍可查(ring buffer 不受影响)。
+echo 1 > /proc/sys/kernel/printk
+
+# USB WiFi 上电 + 加载 atbm6032(2026-09-15)
+# 背景:实测 S1E 的 WiFi 是 USB Altobeam atbm6032(007a:8888,非 SDIO atbm6031)。
+# 原厂 dtb 靠 usb@20200000 下挂 usb_wifi(pwr-gpios=gpio77)给芯片供电;而我们 boot
+# 的 dtb 没有该节点,且 mmc2(akmci)会抢 gpio77 当 SDIO 电源还和 LCD 的 gpio60 冲突
+# (pin already requested by lcdc)。现 dtb 已把 mmc1/mmc2 改 disable、usb 下补 usb_wifi。
+# 这里在重要驱动之后、app 启动之前独占 gpio77 供电并 insmod 芯片驱动,保证 app 的
+# ic_wifi 做 wpa_supplicant 前 wlan0 已就绪。
+# ============================================================================
+# 2026-09-16 修正顺序:必须先 insmod 整条 USB/atbm 驱动链,芯片最后才上电。
+# 旧序(先 gpio77=1 再 sleep 1 insmod)会让芯片在 usbcore/ak_hcd/atbm 加载完成
+# 前已经就位,错过枚举窗口——flash 实机表现为 007a 永不上总线、wlan0 永不出来
+# (手动 120s 断电+重载驱动链后固件下载成功,证实正确序=驱动先就绪、芯片后上电)。
+# 固件能加载(addr 10000: len 22000 + firmwareCap 51aef5a9)但 probe 期仍可能掉链,
+# 由下方 WLAN 等待循环反复重启时序兜底,直到 wlan0 出现。
+( sleep 1
+  # USB WiFi 依赖链:usb-common -> usbcore -> (ak_hcd 用 usbcore), cfg80211 -> mac80211 -> atbm6032
+  # initramfs 已精简掉 /lib/modules,modprobe 找不到这些;故 insmod /usr/modules 里的 ko,严格按依赖序。
+  insmod /usr/modules/usb-common.ko 2>/dev/null
+  insmod /usr/modules/usbcore.ko 2>/dev/null
+  # 关键:关 USB autosuspend,否则 atbm 大 IN 会被挂起补零 RecvLength 0,固件根本加载不过。
+  echo -1 >/sys/module/usbcore/parameters/autosuspend 2>/dev/null
+  # 关键:ak_hcd 必须带 bulk_nak_timeout_disabled=1,否则固件下载大块 OUT 会 EPROTO(-71)失败。
+  insmod /usr/modules/ak_hcd.ko bulk_nak_timeout_disabled=1 2>/dev/null
+  insmod /usr/modules/cfg80211.ko 2>/dev/null
+  insmod /usr/modules/mac80211.ko 2>/dev/null
+  insmod /usr/modules/atbm6032.ko 2>/dev/null
+  # 驱动日志静音(2026-09-23 实测):atbm_printk_mask 默认 74031=全开,dmesg/控制台被
+  # [atbm_log] 刷屏;这些 printk 走 115200 串口控制台是同步持锁写,会拖慢 WiFi 驱动
+  # 的时间敏感路径 —— 关掉前后实测同一链路丢包 33%(avg 442ms/max 4.3s) → 3-8%
+  # (avg 100-140ms/max 1.3s)。运行时可写,不必改驱动。
+  [ -w /sys/module/atbm6032/parameters/atbm_printk_mask ] && \
+      echo 0 > /sys/module/atbm6032/parameters/atbm_printk_mask
+  # 驱动链就绪后才给芯片上电(顺序关键,见上注释)
+  # 2026-09-18 极性修正(gpio77 【低有效】—— 真机 A/B 实测,Wi-Fi 起不来的唯一根因):
+  #   实测 gpio77=0 → 芯片上电:≤2s 枚举出 wlan0、连续 138s 不掉链、wpa_state=COMPLETED;
+  #        gpio77=1 → 芯片断电:≤2s 掉 USB、wlan0 消失。
+  #   本脚本与 wifi_driver.sh 此前都按"高有效"写(1=上电),实际是把芯片一直关着:
+  #   40s"泄放"窗口反而是芯片唯一的通电期,而"上电"那一下恰恰断了电,紧接着又在
+  #   断电状态下等 25s 看 wlan0 → 必然等不到 → 4 次重试全败 → 整机再无 wlan0。
+  #   日志铁证:每次枚举都落在本循环的 40s 窗口内,每次掉链都精确对齐 echo 1 的写入
+  #   时刻(如 00:21:57 写 1 → 00:21:59 disconnect);且与射频/扫描无关(有一次整段
+  #   无任何射频动作照样掉)。dtb usb_wifi/pwr-gpios flags=0(ACTIVE_HIGH)与硬件
+  #   相反、且该节点无驱动消费(sysfs 写入立即生效),是当初写反的源头 —— 勿照它推理。
+  #   ⇒ 本文件约定:echo 1 = 断电,echo 0 = 上电。
+  #   gpio71(复位)实测对芯片无任何影响(置 1 时芯片照常枚举/关联),保留仅为时序完整。
+  echo 77 > /sys/class/gpio/export 2>/dev/null
+  echo out > /sys/class/gpio/gpio77/direction 2>/dev/null
+  echo 71 > /sys/class/gpio/export 2>/dev/null
+  echo out > /sys/class/gpio/gpio71/direction 2>/dev/null
+  # ---- WLAN WAIT-RETRY(gpio77: echo 1 = 断电,echo 0 = 上电)----
+  try=0
+  while [ $try -lt 4 ]; do
+    # 复位保持 + 完全断电 ≥40s(冷启动必做,充分泄放)
+    echo 1 > /sys/class/gpio/gpio71/value 2>/dev/null
+    echo 1 > /sys/class/gpio/gpio77/value
+    sleep 40
+    # 上电 → 2s 稳定 → 释放复位
+    echo 0 > /sys/class/gpio/gpio77/value
+    sleep 2
+    echo 0 > /sys/class/gpio/gpio71/value 2>/dev/null
+    # 首次枚举等 25s(固件下载 + WSM init + probe 全周期)
+    n=0
+    while [ $n -lt 25 ] && [ ! -e /sys/class/net/wlan0 ]; do sleep 1; n=$((n+1)); done
+    if [ -e /sys/class/net/wlan0 ]; then
+      echo "WLAN: wlan0 up at try=$try t=${n}s"
+      break
+    fi
+    try=$((try+1))
+    echo "WLAN: try=$try no wlan0 in 25s, recycle (drain 40s)"
+  done
+  if [ -e /sys/class/net/wlan0 ]; then
+    # 2026-09-18 更正:此前"全频段扫描的射频激活会把 USB 链路打掉"的判断是极性
+    # bug 的假象 —— 那些掉链时刻都精确对齐 gpio77=1(断电)的写入,与扫描无关;
+    # 极性修正后无任何全扫掉链的实证。仍不显式 wpa_cli scan:wpa_supplicant 自带
+    # 关联+后台扫描已够用,无需额外强制全扫。
+    echo "WLAN: starting wpa (ch1-constrained auto-assoc)"
+    wpa_supplicant -B -i wlan0 -c /etc/config/wpa_supplicant.conf >/dev/null 2>&1
+    # ---- WPA ASSOC + DHCP (2026-09-16):wpa 起来后等关联(COMPLETED)再索 IP
+    for w in 1 2 3 4 5 6 7 8 9 10; do
+      st=$(wpa_cli -i wlan0 status 2>/dev/null | grep 'wpa_state=' | cut -d= -f2)
+      [ "$st" = "COMPLETED" ] && break
+      sleep 2
+    done
+    echo "WLAN: wpa_state=$st after wait"
+    if [ "$st" = "COMPLETED" ]; then
+      udhcpc -i wlan0 -q -n -b >/dev/null 2>&1 &
+    fi
+    echo "WLAN: net done"
+  else
+    echo "WLAN: no wlan0 after 4 retries"
+  fi
+  # ---- WLAN WAIT-RETRY END ----
+  # 2026-09-18:wifi_guard.sh 已不再打包进 rootfs(原 usr/bin/wifi_guard.sh,
+  # 备份留 imaging/sdk_patch/_backup_overlay_stray/)。它的 chip_reset 同样是反极性,
+  # 且开机就把 gpio77 钉在 1(= 断电),被拉起一次即把芯片永久关死 —— 留着会再咬人。
+  # 掉链由驱动 RX_BUFFER 40K + 重传兜底(见 usr.sqsh4 atbm6032.ko),
+  # 极端失联由 ic_app 自带 ic_wifi 轮询重连。
+) &
+
+#enable telnet remote access (busybox telnetd, default root login)
+/usr/sbin/telnetd -l /bin/sh &
+
+# start system service
+/usr/sbin/main.sh &
+
+# ============================================================================
+# 触摸 GT911 开机自愈 + 对讲 app 开机自启
+# 背景:GT911(0x14/bus0) 是内核内置驱动,仅开机 probe 一次;上电初期芯片未
+# 就绪/时序不对会 -111 探测失败 → 无 /dev/input/event0 → 触摸失灵、屏幕"唤不醒"。
+# 下面轮询重绑直到 event0 出现(最多 ~14s);app 则等 fb0+event0 都就绪后再起
+# (app 打开 /dev/input/event0 时若还不存在,会拿不到触摸)。
+# ============================================================================
+
+# 1) GT911 失败自愈:反复 unbind/bind,直到 input 事件节点出现。
+(
+	i=0
+	while [ $i -lt 6 ] && [ ! -e /dev/input/event0 ]; do
+		i=$((i+1))
+		echo 0-0014 > /sys/bus/i2c/drivers/Goodix-TS/unbind 2>/dev/null
+		sleep 0.3
+		echo 0-0014 > /sys/bus/i2c/drivers/Goodix-TS/bind 2>/dev/null
+		sleep 2
+	done
+) &
+
+# 2) 对讲 app 开机自启:等显示(/dev/fb0)和触摸(/dev/input/event0)就绪,最多 ~18s。
+(
+	c=0
+	while [ $c -lt 18 ]; do
+		if [ -e /dev/fb0 ] && [ -e /dev/input/event0 ]; then
+			break
+		fi
+		c=$((c+1)); sleep 1
+	done
+	cd / && /usr/bin/leelen_intercom >/tmp/ic.log 2>&1 < /dev/null &
+) &

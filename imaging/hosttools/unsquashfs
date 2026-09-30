@@ -1,0 +1,3 @@
+#!/bin/bash
+# unsquashfs 包装(校验用):宿主镜像内的 squashfs-tools
+exec "$(dirname "$0")/_in_docker.sh" /usr/bin/unsquashfs "$@"

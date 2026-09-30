@@ -1,0 +1,26 @@
+#!/bin/bash
+# stat 包装:macOS 是 BSD stat(-f %z/-f %m),发布脚本按 Linux 写(-c %s/-c %Y)。
+# 翻译成 BSD 等价形式;仅覆盖脚本里实际用到的格式,其余原样透传。
+# 非 macOS(GNU coreutils):原生命令就对,别翻译
+[ "$(uname -s)" = "Darwin" ] || exec /usr/bin/stat "$@"
+
+args=(); want_bsd=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -c) shift
+            case "${1:-}" in
+                %s|'%s')  want_bsd=size ;;
+                %Y|'%Y')  want_bsd=mtime ;;
+                *)        want_bsd=raw ; FMT="$1" ;;
+            esac ;;
+        -c%s) want_bsd=size ;;
+        *) args+=("$1") ;;
+    esac
+    shift
+done
+case "$want_bsd" in
+    size)  exec /usr/bin/stat -f %z "${args[@]}" ;;
+    mtime) exec /usr/bin/stat -f %m "${args[@]}" ;;
+    raw)   exec /usr/bin/stat -f "$FMT" "${args[@]}" ;;
+    *)     exec /usr/bin/stat "${args[@]}" ;;
+esac

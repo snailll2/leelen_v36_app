@@ -1,0 +1,4 @@
+#!/bin/bash
+# mksquashfs 包装:SDK 自带的是 x86-64 Linux ELF,macOS 上转 Docker 跑
+exec "$(dirname "$0")/_in_docker.sh" \
+  "$(cd "$(dirname "$0")/../../sdk/ak-linux-sdk-main/AnyCloud37E_SDK_V1.08/rootfs" && pwd)/mksquashfs" "$@"

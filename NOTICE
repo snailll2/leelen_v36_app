@@ -1,0 +1,42 @@
+# NOTICE — 第三方 / 闭源依赖与衍生声明
+
+> **发布/开源前务必逐条核对本文件。** 本仓库主体源码以 Apache-2.0 许可发布
+> (`LICENSE`),但以下几个部分并非全部可随附发布,请按下述边界处理。
+
+## 1. AnyCloud SDK 二进制闭源库(MUST 处理)
+
+`app/ak37e/lib/` 下的 `lib*.a` / `lib*.so`(libplat_*, libmpi_venc, libakaudiocodec 等)
+来自安凯 AnyCloud37E_SDK_V1.08,**为厂商闭源二进制**,不随本仓库授予再分发权。
+
+- **发布方式建议**:从发布物中移除该目录,替换为 `ak37e/lib/README`+ 下载指引;
+  或先取得安凯书面授权后随附。
+- 若保留,请在 README 与仓库许可证头部声明「第三方二进制,版权归安凯(Anyka)所有」。
+
+## 2. Web 控制台为衍生页面(MUST 处理)
+
+`app/intercom/web/index.html`(设备 Web 控制台)由 `s1e_web/` 生成管线
+(`make_s1e_intercom.py`)对 **Aqara S1E 面板原厂 Web 控制台** 做「确认式裁剪」
+(删 HomeKit/Aqara 云/OTA/终端 exec 等功能)而来。
+
+- 该页面里仍保留 Aqara 前端框架/样式/图标结构,**其版权归属于原厂/Aqara**。
+- 开源前请:① 获得原厂许可,或 ② 用自研页面替换 `web/index.html`(API 契约见
+  `docs/WEB_CONSOLE.md`,自研实现成本低),或 ③ 不以开源形式发布该单一文件。
+
+## 3. 主题资源(MUST 处理)
+
+`app/intercom/theme_preview/`、真机 `/data/theme/theme_default` 所用背景/图标资源
+源自 Aqara 面板主题,同属第三方视觉资产,版权归原厂。
+
+- 发布物中移除或替换为自绘资源;运行期主题目录由 `IC_THEME_DIR` 指定。
+
+## 4. LVGL(OK)
+
+`app/lvgl/` 为 LVGL v8.2(MIT),随模板工程 Apache-2.0 分发,保留 `app/lvgl/LICENSE`。
+
+## 5. 中文字库(OK)
+
+`lv_font_cjk_16/24.c` 由 gen_font.js 基于开源点阵字库生成;若改动生成器来源字体,
+按其许可证处理。
+
+---
+核对人:______  日期:______

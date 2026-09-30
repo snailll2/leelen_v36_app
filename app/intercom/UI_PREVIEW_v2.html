@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>立林 AK3760E 室内机 · UI 概念演示 v2 · 1024×600</title>
+<style>
+  :root{
+    --bg0:#070b16; --bg1:#0d1528;
+    --surf:rgba(255,255,255,.045); --surf2:rgba(255,255,255,.08);
+    --line:rgba(255,255,255,.10);
+    --sky:#38bdf8; --amber:#fbbf24; --emerald:#34d399; --rose:#f87171; --violet:#a78bfa; --teal:#2dd4bf;
+    --ton:#eaf1fc; --off:#8b98ba; --dim:#5c6a8c;
+    --sh:0 18px 44px rgba(0,0,0,.55);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  body{margin:0; min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center;
+       background:radial-gradient(1200px 700px at 20% -10%, #12203c 0%, #070b16 55%) fixed;
+       font-family:"Inter","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif; color:var(--ton);
+       padding:24px;}
+  h1.title{font-size:15px;font-weight:600;letter-spacing:.8px;color:var(--off);margin:0 0 4px;text-transform:uppercase;}
+  p.tip{font-size:11px;color:var(--dim);margin:0 0 18px;text-align:center;line-height:1.6;}
+  #ico{color:var(--sky);}
+
+  .frame{width:1024px; height:600px; background:linear-gradient(165deg,var(--bg1),var(--bg0));
+         border-radius:26px; position:relative; overflow:hidden; border:1px solid var(--line);
+         box-shadow:var(--sh); font-size:15px;}
+  .screen{position:absolute; inset:0; display:none; padding:0; overflow:hidden;
+          background:radial-gradient(900px 480px at 70% -20%, rgba(56,189,248,.08), transparent 60%);}
+  .screen.on{display:block; animation:fade .28s ease;}
+  @keyframes fade{from{opacity:0; transform:translateY(6px);}to{opacity:1; transform:none;}}
+
+  /* ---------- 顶栏 ---------- */
+  .hbar{height:60px; display:flex; align-items:center; padding:0 26px; border-bottom:1px solid var(--line);
+        background:linear-gradient(180deg,rgba(255,255,255,.03),transparent); position:relative; z-index:5;}
+  .hbar .clock{font-size:22px; font-weight:700; letter-spacing:1px; color:var(--ton);}
+  .hbar .date{font-size:12px; color:var(--off); margin-left:12px;}
+  .hbar .right{margin-left:auto; display:flex; align-items:center; gap:12px;}
+  .chip{font-size:11px; color:var(--off); background:var(--surf); border:1px solid var(--line);
+        padding:4px 11px; border-radius:999px; display:flex; align-items:center; gap:6px;}
+  .chip.wifi{color:var(--emerald);} .chip .dotw{width:7px;height:7px;border-radius:50%;background:var(--emerald);box-shadow:0 0 8px var(--emerald);}
+
+  /* ---------- 通用 ---------- */
+  .gcard{background:var(--surf); border:1px solid var(--line); border-radius:20px; position:absolute;
+         box-shadow:0 10px 24px rgba(0,0,0,.28);}
+  .gbtn{position:absolute; display:flex; align-items:center; justify-content:center; gap:8px; cursor:pointer;
+        border-radius:14px; border:1px solid var(--line); background:var(--surf2);
+        color:var(--ton); font-size:15px; font-weight:600; letter-spacing:.5px;
+        transition:.15s ease; user-select:none;}
+  .gbtn:hover{transform:translateY(-1px); border-color:rgba(56,189,248,.5); box-shadow:0 8px 22px rgba(0,0,0,.4);}
+  .gbtn:active{transform:scale(.97);}
+  .gbtn.sky{background:linear-gradient(135deg,#38bdf8,#2a7be0); color:#04263a; border:none;}
+  .gbtn.green{background:linear-gradient(135deg,#34d399,#10b981); color:#03301f; border:none;}
+  .gbtn.rose{background:linear-gradient(135deg,#fb7185,#e11d48); color:#fff; border:none;}
+  .gbtn.amber{background:linear-gradient(135deg,#fbbf24,#f59e0b); color:#2b1a00; border:none;}
+  .gbtn.ghost{background:transparent;}
+  .lab{position:absolute; font-size:12px; color:var(--dim);}
+
+  /* ---------- HOME ---------- */
+  .greet{position:absolute; left:26px; top:82px;}
+  .greet .hi{font-size:20px; font-weight:700;}
+  .greet .sub{font-size:12px; color:var(--off); margin-top:3px;}
+  .tempcard{position:absolute; right:26px; top:82px; width:210px;}
+  .tile{position:absolute; width:232px; height:186px; border-radius:22px; cursor:pointer;
+        background:linear-gradient(165deg,var(--surf2),var(--surf)); border:1px solid var(--line);
+        display:flex; flex-direction:column; align-items:flex-start; padding:20px;
+        transition:.16s ease; box-shadow:0 10px 22px rgba(0,0,0,.26);}
+  .tile:hover{transform:translateY(-4px); border-color:rgba(56,189,248,.55); box-shadow:var(--sh);}
+  .tile .icont{width:52px;height:52px;border-radius:15px;display:flex;align-items:center;justify-content:center;font-size:24px;}
+  .tile .lab{position:static; margin-top:auto; font-size:14px; font-weight:600; color:var(--ton);}
+  .tile .des{font-size:11px;color:var(--dim);margin-top:2px;}
+  .ic-sky{background:linear-gradient(135deg,rgba(56,189,248,.28),rgba(56,189,248,.06));}
+  .ic-violet{background:linear-gradient(135deg,rgba(167,139,250,.28),rgba(167,139,250,.06));}
+  .ic-teal{background:linear-gradient(135deg,rgba(45,212,191,.28),rgba(45,212,191,.06));}
+  .ic-amber{background:linear-gradient(135deg,rgba(251,191,36,.28),rgba(251,191,36,.06));}
+  .ic-rose{background:linear-gradient(135deg,rgba(248,113,113,.28),rgba(248,113,113,.06));}
+  .ic-green{background:linear-gradient(135deg,rgba(52,211,153,.28),rgba(52,211,153,.06));}
+  /* ---------- 底部快捷栏 ---------- */
+  .dock{position:absolute; left:50%; transform:translateX(-50%); bottom:24px;
+        display:flex; gap:16px; background:var(--surf); border:1px solid var(--line);
+        padding:12px 18px; border-radius:20px; box-shadow:var(--sh);}
+  .dock .db{display:flex; flex-direction:column; align-items:center; gap:5px; cursor:pointer;
+            padding:10px 26px; border-radius:14px; transition:.15s;}
+  .dock .db:hover{background:var(--surf2);}
+  .dock .db .di{font-size:20px;} .dock .db .dt{font-size:11px; color:var(--off);}
+  .dock .db.active .dt{color:var(--sky);}
+
+  /* ---------- 控制排(CAM 屏) ---------- */
+  .prev{position:absolute; border-radius:20px; overflow:hidden; border:1px solid var(--line);
+        background:radial-gradient(circle at 50% 40%,#16233f,#0a0f1e); box-shadow:inset 0 0 80px rgba(0,0,0,.5);
+        display:flex; align-items:center; justify-content:center; color:rgba(255,255,255,.16); font-size:14px;}
+  .ctrl{position:absolute; display:flex; gap:18px; left:50%; transform:translateX(-50%);}
+  .ctbtn{width:190px; height:50px; border:none; border-radius:16px; font-size:15px; font-weight:700;
+         cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; letter-spacing:1px;
+         transition:.15s; box-shadow:0 10px 22px rgba(0,0,0,.35);}
+  .ctbtn:hover{transform:translateY(-2px); filter:brightness(1.06);}
+  .statepill{position:absolute; left:50%; transform:translateX(-50%); font-size:13px; color:var(--off);
+        background:var(--surf); border:1px solid var(--line); padding:6px 16px; border-radius:999px;}
+
+  /* ---------- ELEVATOR ---------- */
+  .floorpanel{position:absolute; border-radius:22px; padding:22px; background:var(--surf); border:1px solid var(--line);}
+  .fc{position:absolute; width:82px; height:60px; border-radius:14px; background:var(--surf2); border:1px solid var(--line);
+      color:var(--ton); font-size:18px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;
+      transition:.13s;}
+  .fc:hover{border-color:rgba(56,189,248,.6); background:rgba(56,189,248,.12);}
+  .fc.sel{background:linear-gradient(135deg,#38bdf8,#2a7be0); color:#04263a; border:none; box-shadow:0 8px 20px rgba(56,189,248,.4);}
+
+  /* ---------- ALARM ---------- */
+  .mode{position:absolute; height:92px; border-radius:18px; border:1px solid var(--line); background:var(--surf);
+        display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; cursor:pointer;
+        transition:.15s;}
+  .mode:hover{border-color:rgba(56,189,248,.5);}
+  .mode.sel{background:linear-gradient(135deg,rgba(56,189,248,.18),transparent); border-color:rgba(56,189,248,.6);}
+  .mode .mi{font-size:26px;} .mode .mt{font-size:14px; font-weight:600;} .mode .ms{font-size:10px;color:var(--dim);}
+  .zone{margin-top:8px; border:1px solid var(--line); border-radius:11px; padding:4px 10px; font-size:12px;
+        color:var(--off); display:inline-flex; align-items:center; gap:6px; background:var(--surf2);}
+  .zone::before{content:"◉"; font-size:8px; color:var(--emerald); text-shadow:0 0 6px var(--emerald);}
+
+  /* ---------- RECORD ---------- */
+  .rtab{display:flex; flex-direction:column; align-items:center; gap:6px; cursor:pointer; border-radius:16px;
+        border:1px solid var(--line); background:var(--surf); padding:12px 0; width:120px; transition:.14s;}
+  .rtab:hover{background:var(--surf2);} .rtab.sel{border-color:rgba(56,189,248,.7); background:rgba(56,189,248,.12);}
+  .rtab .ti{font-size:20px;} .rtab .tt{font-size:12px;font-weight:600;}
+
+  /* ---------- SETTINGS ---------- */
+  .tabs{display:flex; gap:10px;}
+  .tbtn{padding:10px 18px; border-radius:12px; font-size:14px; color:var(--off); cursor:pointer; background:var(--surf);
+        border:1px solid var(--line); transition:.14s;}
+  .tbtn:hover{color:var(--ton);} .tbtn.sel{color:var(--sky); background:rgba(56,189,248,.14); border-color:rgba(56,189,248,.5);}
+  .apanel{display:none;} .apanel.on{display:block;}
+  .sin{width:100%; background:rgba(10,16,30,.6); border:1px solid var(--line); color:var(--ton); border-radius:11px;
+        padding:10px 12px; font-size:14px; outline:none;}
+  .sin:focus{border-color:var(--sky);}
+  .srow{display:flex; align-items:center; gap:10px;}
+  .ssw{appearance:none; height:6px; border-radius:3px; background:rgba(255,255,255,.12); outline:none; flex:1;}
+  .ssw::-webkit-slider-thumb{appearance:none; width:18px;height:18px;border-radius:50%;background:var(--sky);box-shadow:0 0 10px var(--sky);cursor:pointer;}
+
+  /* ---------- LOCK ---------- */
+  .unlock-hint{color:var(--dim);font-size:13px;}
+  .ring{position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:170px;height:170px;border-radius:50%;
+        border:1px solid var(--line); display:flex;align-items:center;justify-content:center; cursor:pointer;
+        background:radial-gradient(circle at 35% 30%,rgba(56,189,248,.14),transparent 60%);
+        transition:.2s; box-shadow:0 0 40px rgba(56,189,248,.15);}
+  .ring:hover{box-shadow:0 0 60px rgba(56,189,248,.35); transform:translate(-50%,-50%) scale(1.03);}
+  .ring .ri{font-size:46px; opacity:.85;}
+  .ring .rt{position:absolute; bottom:14px; font-size:11px; color:var(--off);}
+
+  /* ---------- DASHBOARD ---------- */
+  .dgcard{border-radius:18px; border:1px solid var(--line); background:var(--surf);
+          display:flex; align-items:center; gap:12px; padding:14px; cursor:pointer; transition:.15s;}
+  .dgcard:hover{border-color:rgba(56,189,248,.5); transform:translateY(-2px);}
+  .dgcard .di{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;flex:none;}
+  .dgcard .nm{font-size:13px;font-weight:600;}
+  .dgcard .st{font-size:11px;color:var(--off);margin-top:2px;}
+  .dgcard .onst{margin-left:auto;font-size:11px;color:var(--emerald);font-weight:700;}
+  .dgcard .offst{margin-left:auto;font-size:11px;color:var(--dim);font-weight:600;}
+
+  .modalmask{position:absolute; inset:0; background:rgba(4,7,14,.6); backdrop-filter:blur(4px); display:none; align-items:center; justify-content:center; z-index:40;}
+  .modalmask.on{display:flex;}
+  .modal{width:560px; background:linear-gradient(170deg,#141d36,#0b1222); border:1px solid var(--line); border-radius:22px;
+         padding:26px; box-shadow:var(--sh);}
+  .modal h3{margin:0 0 18px; font-size:18px;}
+  .mrow{display:flex; align-items:center; gap:12px;}
+  .mbtn{border:1px solid var(--line); background:var(--surf2); color:var(--ton); border-radius:11px; padding:9px 18px;
+        font-size:13px; cursor:pointer;}
+  .mbtn.sel{color:var(--sky); border-color:var(--sky); background:rgba(56,189,248,.12);}
+  .mclose{position:absolute;}
+</style>
+</head>
+<body>
+<h1 class="title">Leelen AK3760E · Smart Intercom</h1>
+<p class="tip">UI 概念演示 v2(全新视觉,同功能)· 1024×600 · 点宫格/卡片/按钮切换 · 工程口令 <b style="color:var(--sky)">999999</b></p>
+
+<div class="frame" id="frame">
+
+  <!-- ================= HOME ================= -->
+  <div class="screen on" id="scr-home">
+    <div class="hbar">
+      <span class="clock" id="homeClock">10:24</span><span class="date" id="homeDate">星期五 2026-09-11</span>
+      <div class="right">
+        <span class="chip wifi"><span class="dotw"></span>已联网</span>
+        <span class="chip" id="ringChip" style="cursor:pointer;user-select:none;" onclick="toggleRing()">🔔 静音</span>
+        <span class="chip">🔋 86%</span>
+        <span class="chip">◫ 4G</span>
+      </div>
+    </div>
+    <div class="greet"><div class="hi">你好,欢迎回家👋</div><div class="sub">室内机已就绪 · 11 个设备在线</div></div>
+    <div class="gcard" style="right:26px;top:82px;width:600px;height:82px;padding:12px 18px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;align-items:center;">
+      <div style="display:flex;align-items:center;gap:10px;"><span style="font-size:20px;">🌡️</span><div><div style="font-size:17px;font-weight:700;color:var(--amber);">24.5°</div><div style="font-size:10px;color:var(--dim);">室内温度</div></div></div>
+      <div style="display:flex;align-items:center;gap:10px;"><span style="font-size:20px;">💧</span><div><div style="font-size:17px;font-weight:700;color:var(--teal);">58%</div><div style="font-size:10px;color:var(--dim);">室内湿度</div></div></div>
+      <div style="display:flex;align-items:center;gap:10px;"><span style="font-size:20px;">🌫️</span><div><div style="font-size:17px;font-weight:700;color:var(--sky);">18</div><div style="font-size:10px;color:var(--dim);">PM2.5 µg/m³</div></div></div>
+      <div style="display:flex;align-items:center;gap:10px;"><span style="font-size:20px;">🧪</span><div><div style="font-size:17px;font-weight:700;color:var(--emerald);">0.03</div><div style="font-size:10px;color:var(--dim);">甲醛 mg/m³</div></div></div>
+    </div>
+
+    <div class="tile" style="left:26px;  top:176px;" onclick="go('talk')"><div class="icont ic-sky">📞</div><div class="lab">对讲</div><div class="des">门口机呼叫</div></div>
+    <div class="tile" style="left:274px; top:176px;" onclick="go('monitor')"><div class="icont ic-teal">🎥</div><div class="lab">监控</div><div class="des">实时预览</div></div>
+    <div class="tile" style="left:522px; top:176px;" onclick="go('elevator')"><div class="icont ic-violet">🛗</div><div class="lab">梯控</div><div class="des">联动呼叫</div></div>
+    <div class="tile" style="left:770px; top:176px;" onclick="go('alarm')"><div class="icont ic-rose">🚨</div><div class="lab">报警</div><div class="des">防区布防</div></div>
+    <div class="tile" style="left:26px;  top:374px;" onclick="go('record')"><div class="icont ic-green">📋</div><div class="lab">记录</div><div class="des">抓拍 &amp; 日志</div></div>
+    <div class="tile" style="left:274px; top:374px;" onclick="go('settings')"><div class="icont ic-sky">⚙️</div><div class="lab">设置</div><div class="des">网络 · 显示</div></div>
+    <div class="tile" style="left:522px; top:374px;" onclick="go('dashboard')"><div class="icont ic-amber">🏠</div><div class="lab">智能家居</div><div class="des">12 设备</div></div>
+    <div class="tile" style="left:770px; top:374px;" onclick="unlock()"><div class="icont ic-rose">🔓</div><div class="lab">开锁</div><div class="des">一键开门</div></div>
+
+    </div>
+
+  <!-- ================= TALK ================= -->
+  <div class="screen" id="scr-talk">
+    <div class="hbar"><button class="gbtn" style="position:static;width:96px;height:38px;" onclick="go('home')">‹ 返回</button>
+      <span style="margin-left:16px;font-size:17px;font-weight:700;">对讲</span>
+      <span class="chip" style="margin-left:12px;">📞 门口机 01</span>
+      <div class="right"><span class="chip">已联网</span></div>
+    </div>
+    <div class="prev" style="left:50%;transform:translateX(-50%);top:88px;width:640px;height:350px;">
+      <span>实时预览画面</span>
+    </div>
+    <div class="statepill" style="top:452px;" id="talkState">空闲(待接听)</div>
+    <div class="ctrl" style="bottom:34px;">
+      <button class="ctbtn green" onclick="talkSet(1)">✓ 接听</button>
+      <button class="ctbtn rose"  onclick="talkSet(0)">✕ 挂断</button>
+      <button class="ctbtn amber" onclick="unlock()">🔑 开锁</button>
+      <button class="ctbtn" style="background:var(--surf2);color:var(--off);border:1px solid var(--line);" onclick="go('home')">‹ 返回</button>
+    </div>
+  </div>
+
+  <!-- ================= MONITOR ================= -->
+  <div class="screen" id="scr-monitor">
+    <div class="hbar"><button class="gbtn" style="position:static;width:130px;height:38px;" onclick="go('home')">‹ 返回</button>
+      <span style="margin-left:16px;font-size:17px;font-weight:700;">监控</span>
+      <div class="right"><span class="chip" id="monCamSt" style="color:var(--emerald);">● 实时</span>
+        <span class="chip" id="monCamChip" style="cursor:pointer;user-select:none;color:var(--sky);" onclick="camCycle()">镜头 本地 ⇄</span></div>
+    </div>
+    <div class="prev" style="inset:78px 26px 26px;">实时预览</div>
+  </div>
+
+  <!-- ================= ELEVATOR ================= -->
+  <div class="screen" id="scr-elevator">
+    <div class="hbar"><button class="gbtn" style="position:static;width:96px;height:38px;" onclick="go('home')">‹ 返回</button>
+      <span style="margin-left:16px;font-size:17px;font-weight:700;">梯控</span>
+      <div class="right"><span class="chip" id="elevState">选择楼层以联动呼叫</span></div>
+    </div>
+    <div class="floorpanel" style="left:50%;transform:translateX(-50%);top:96px;width:760px;">
+      <div id="floors" style="position:relative;height:140px;"></div>
+    </div>
+    <div class="lab" style="left:50%;transform:translateX(-50%);bottom:60px;color:var(--dim);">点击楼层,室内机将通知该层联动呼叫</div>
+  </div>
+
+  <!-- ================= ALARM ================= -->
+  <div class="screen" id="scr-alarm">
+    <div class="hbar"><button class="gbtn" style="position:static;width:96px;height:38px;" onclick="go('home')">‹ 返回</button>
+      <span style="margin-left:16px;font-size:17px;font-weight:700;">报警</span>
+      <div class="right"><span class="chip" style="color:var(--amber);" id="alarmState">报警状态: 居家警戒</span></div>
+    </div>
+    <div class="mode" style="left:60px; top:150px; width:280px;height:130px;" id="am0" onclick="arm(0)"><span class="mi">🛡️</span><span class="mt">撤防</span><span class="ms">关闭所有防区</span></div>
+    <div class="mode sel" style="left:372px;top:150px;width:280px;height:130px;" id="am1" onclick="arm(1)"><span class="mi">🏠</span><span class="mt">居家警戒</span><span class="ms">门窗/阳台防区开启</span></div>
+    <div class="mode" style="left:684px;top:150px;width:280px;height:130px;" id="am2" onclick="arm(2)"><span class="mi">🌙</span><span class="mt">外出布防</span><span class="ms">全屋防区开启</span></div>
+    <div class="gcard" style="left:60px; top:310px; width:904px; height:190px; padding:20px;">
+      <div style="font-size:14px;font-weight:600;margin-bottom:14px;">有线防区 01-16 <span style="color:var(--emerald);font-weight:500;">· 全部正常</span></div>
+      <div style="display:grid;grid-template-columns:repeat(8,1fr);gap:10px;">
+        <span class="zone">01</span><span class="zone">02</span><span class="zone">03</span><span class="zone">04</span>
+        <span class="zone">05</span><span class="zone">06</span><span class="zone">07</span><span class="zone">08</span>
+        <span class="zone">09</span><span class="zone">10</span><span class="zone">11</span><span class="zone">12</span>
+        <span class="zone">13</span><span class="zone">14</span><span class="zone">15</span><span class="zone">16</span>
+      </div>
+    </div>
+    <button class="gbtn sky" style="right:26px;bottom:26px;width:120px;height:46px;" onclick="go('home')">返回</button>
+  </div>
+
+  <!-- ================= RECORD ================= -->
+  <div class="screen" id="scr-record">
+    <div class="hbar"><button class="gbtn" style="position:static;width:96px;height:38px;" onclick="go('home')">‹ 返回</button>
+      <span style="margin-left:16px;font-size:17px;font-weight:700;">记录</span>
+      <div class="right"><span class="chip" id="recStatus">就绪</span></div>
+    </div>
+    <div style="position:absolute;left:24px;top:96px;display:flex;flex-direction:column;gap:12px;">
+      <div class="rtab sel" style="left:0;" onclick="recordTab(0)"><span class="ti">📷</span><span class="tt">抓拍</span></div>
+      <div class="rtab" style="left:0;" onclick="recordTab(1)"><span class="ti">📞</span><span class="tt">呼叫</span></div>
+      <div class="rtab" style="left:0;" onclick="recordTab(2)"><span class="ti">🚨</span><span class="tt">报警</span></div>
+    </div>
+    <div id="recSnapArea" style="position:absolute;left:172px;top:96px;right:24px;bottom:24px;">
+      <div class="prev" style="inset:0 0 96px 0;">实时预览</div>
+      <div class="vdl" id="recList" style="position:absolute;left:0;bottom:58px;font-size:12px;color:var(--off);">(无记录)</div>
+      <button class="ctbtn sky"  style="left:0;top:auto;bottom:0;width:170px;height:46px;" onclick="snapNow()">📷 抓拍</button>
+      <button class="ctbtn" style="left:190px;top:auto;bottom:0;width:170px;height:46px;background:var(--surf2);color:var(--off);border:1px solid var(--line);border-radius:14px;" onclick="clearSnap()">🗑 清空</button>
+    </div>
+    <div id="recLogArea" style="display:none;position:absolute;left:172px;top:96px;right:24px;bottom:24px;" >
+      <div class="gcard" style="position:absolute;inset:0;padding:22px;"><pre id="recLog" style="font-family:inherit;font-size:13px;color:var(--off);white-space:pre-wrap;line-height:1.9;margin:0;"></pre></div>
+    </div>
+  </div>
+
+  <!-- ================= SETTINGS(7 标签) ================= -->
+  <div class="screen" id="scr-settings">
+    <div class="hbar"><button class="gbtn" style="position:static;width:96px;height:38px;" onclick="go('home')">‹ 返回</button>
+      <span style="margin-left:16px;font-size:17px;font-weight:700;">设置</span>
+      <div class="right"><span class="chip" id="setStatus">WiFi: N/A</span></div>
+    </div>
+    <div class="tabs" style="position:absolute;left:26px;top:80px;">
+      <div class="tbtn sel" onclick="stab(0)">无线</div><div class="tbtn" onclick="stab(1)">有线</div>
+      <div class="tbtn" onclick="stab(2)">显示</div><div class="tbtn" onclick="stab(3)">声音</div>
+      <div class="tbtn" onclick="stab(4)">语言</div><div class="tbtn" onclick="stab(5)">更多</div>
+      <div class="tbtn" onclick="stab(6)">HA 卡片</div>
+      <div class="tbtn" onclick="stab(7)">监控</div>
+      <div class="tbtn" style="margin-left:auto;color:var(--off);" onclick="go('eng')">工程</div>
+    </div>
+    <div style="position:absolute;left:26px;right:26px;top:134px;bottom:24px;">
+
+      <!-- 无线 -->
+      <div class="apanel on" id="panel-0">
+        <div class="gcard" style="left:0;top:0;width:560px;bottom:0;padding:20px;overflow:hidden;">
+          <div style="font-size:15px;font-weight:600;margin-bottom:14px;">可用网络 <button class="gbtn" style="position:static;width:auto;height:34px;padding:0 16px;font-size:13px;margin-left:10px;display:inline-flex;" onclick="wscan()">🔄 扫描</button></div>
+          <div id="apList" style="display:flex;flex-direction:column;gap:8px;overflow-y:auto;height:calc(100% - 50px);"></div>
+        </div>
+        <div class="gcard" style="right:0;top:0;width:400px;bottom:0;padding:24px;display:flex;flex-direction:column;gap:16px;">
+          <div><div class="lab" style="position:static;margin-bottom:6px;">网络 (SSID)</div><input class="sin" id="wSsid" placeholder="network name"></div>
+          <div><div class="lab" style="position:static;margin-bottom:6px;">密码 (PSK)</div><input class="sin" id="wPsk" type="password" placeholder="WPA key"></div>
+          <button class="ctbtn sky" style="width:100%;height:48px;border-radius:16px;" onclick="wconn()">⌁ 连接</button>
+          <div class="lab" style="position:static;color:var(--dim);font-size:12px;" id="wStateLbl">点击「连接」加入热点</div>
+        </div>
+      </div>
+
+      <!-- 有线 -->
+      <div class="apanel" id="panel-1">
+        <div class="gcard" style="left:0;top:0;width:560px;bottom:0;padding:22px;">
+          <div style="font-size:15px;font-weight:600;margin-bottom:14px;">以太网状态</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;color:var(--off);font-size:13px;">
+            <div>连接 <b style="color:var(--emerald);">link: up</b></div><div>速率 <b style="color:var(--ton);">100 Mbps</b></div>
+            <div>MAC <b style="color:var(--ton);">4c:2e:87:a0:31:22</b></div><div>IP <b style="color:var(--ton);" id="ethIp">192.168.1.66</b></div>
+          </div>
+        </div>
+        <div class="gcard" style="right:0;top:0;width:400px;bottom:0;padding:22px;display:flex;flex-direction:column;gap:12px;">
+          <div class="srow"><span style="color:var(--off);font-size:13px;">模式:</span>
+            <button class="mbtn sel" id="mDhcp" onclick="ethMode(1)">DHCP</button>
+            <button class="mbtn" id="mStatic" onclick="ethMode(0)">STATIC</button></div>
+          <input class="sin" id="eIp" placeholder="IP 192.168.1.10">
+          <input class="sin" id="eMask" placeholder="掩码 255.255.255.0">
+          <input class="sin" id="eGw" placeholder="网关 192.168.1.1">
+          <input class="sin" id="eDns" placeholder="DNS 8.8.8.8">
+          <button class="ctbtn sky" style="width:100%;height:46px;border-radius:14px;" onclick="ethApply()">✓ 应用</button>
+        </div>
+      </div>
+
+      <!-- 显示 -->
+      <div class="apanel" id="panel-2">
+        <div class="gcard" style="left:50%;transform:translateX(-50%);top:60px;width:520px;padding:30px;display:grid;gap:22px;">
+          <div><div style="margin-bottom:8px;color:var(--off);font-size:13px;">屏幕亮度</div>
+            <div class="srow"><input type="range" class="ssw" min="0" max="100" value="80" id="brSlider" oninput="document.getElementById('brVal').textContent=this.value+'%'"><b style="width:44px;text-align:right;" id="brVal">80%</b></div></div>
+          <div><div style="margin-bottom:8px;color:var(--off);font-size:13px;">色温冷暖</div>
+            <div class="srow"><span>🔆</span><input type="range" class="ssw" min="0" max="100" value="45"><span>💠</span></div></div>
+        </div>
+      </div>
+
+      <!-- 声音 -->
+      <div class="apanel" id="panel-3">
+        <div class="gcard" style="left:50%;transform:translateX(-50%);top:60px;width:520px;padding:30px;display:grid;gap:24px;">
+          <div><div style="margin-bottom:8px;color:var(--off);font-size:13px;">振铃音量</div>
+            <div class="srow"><input type="range" class="ssw" min="0" max="100" value="80" id="rvSlider" oninput="document.getElementById('rvVal').textContent=this.value+'%'"><b style="width:44px;text-align:right;" id="rvVal">80%</b></div></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><div style="font-size:14px;font-weight:600;">🔕 免打扰</div><div style="font-size:11px;color:var(--dim);">静音时段敲门提示</div></div>
+            <span class="mbtn" id="setDnd" style="font-size:13px;" onclick="toggleDnd()">关闭</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 语言 -->
+      <div class="apanel" id="panel-4">
+        <div class="gcard" style="left:50%;transform:translateX(-50%);top:80px;width:440px;padding:30px;">
+          <div style="font-size:14px;font-weight:600;margin-bottom:16px;">界面语言</div>
+          <div style="display:flex;gap:14px;">
+            <button class="ctbtn sky" style="flex:1;height:52px;" onclick="lang('zh')">简体中文</button>
+            <button class="ctbtn" style="flex:1;height:52px;background:var(--surf2);color:var(--ton);border:1px solid var(--line);" onclick="lang('tw')">繁體中文</button>
+          </div>
+          <div class="lab" style="position:static;margin-top:14px;color:var(--dim);">语言切换即时生效并持久化</div>
+        </div>
+      </div>
+
+      <!-- 更多 -->
+      <div class="apanel" id="panel-5">
+        <div class="gcard" style="left:0;top:0;width:490px;bottom:0;padding:22px;">
+          <div style="font-size:15px;font-weight:600;margin-bottom:16px;">设备信息</div>
+          <div style="display:grid;gap:12px;color:var(--off);font-size:13px;">
+            <div>版本 <b style="color:var(--ton);">AK37E V2.4</b></div>
+            <div>序列号 <b style="color:var(--ton);">LL-2026-09011</b></div>
+            <div>MAC <b style="color:var(--ton);">4c:2e:87:a0:31:22</b></div>
+            <div>IP <b style="color:var(--ton);">192.168.1.66</b></div>
+          </div>
+        </div>
+        <div class="gcard" style="right:0;top:0;width:470px;bottom:0;padding:22px;display:flex;flex-direction:column;gap:12px;">
+          <div style="font-size:15px;font-weight:600;">黑名单号码</div>
+          <div class="srow">
+            <input class="sin" id="blNum" placeholder="输入号码" style="flex:1">
+            <button class="mbtn" onclick="blAdd()">添加</button><button class="mbtn" onclick="blDel()">删除</button>
+          </div>
+          <div id="blList" style="flex:1;color:var(--off);font-size:13px;line-height:2;" class="vdl">(空)</div>
+          <div class="chip" style="width:max-content;">拦截 0 个号码</div>
+        </div>
+      </div>
+
+      <!-- HA 卡片 -->
+      <div class="apanel" id="panel-6">
+        <div class="gcard" style="left:0;top:0;width:560px;bottom:0;padding:22px;">
+          <div style="font-size:15px;font-weight:600;margin-bottom:12px;">HA 卡片管理</div>
+          <div style="color:var(--off);font-size:13px;" id="haState">未连接 · 卡片 0</div>
+          <button class="ctbtn sky" style="margin-top:18px;width:100%;height:48px;" onclick="go('dashboard')">进入智能家居 →</button>
+        </div>
+        <div class="gcard" style="right:0;top:0;width:400px;bottom:0;padding:22px;display:flex;flex-direction:column;gap:14px;">
+          <div style="font-size:14px;font-weight:600;">添加实体</div>
+          <input class="sin" id="haEid" placeholder="switch.xxx / light.xxx">
+          <button class="ctbtn amber" style="width:100%;height:46px;" onclick="haAdd()">＋ 添加卡片</button>
+          <button class="ctbtn" style="width:100%;height:46px;background:var(--surf2);color:var(--off);border:1px solid var(--line);" onclick="haDel()">− 删除选中</button>
+          <div id="haList" class="vdl" style="flex:1;color:var(--off);font-size:13px;line-height:2;overflow:hidden;">(无卡片)</div>
+        </div>
+      </div>
+
+      <!-- 监控 -->
+      <div class="apanel" id="panel-7">
+        <div class="gcard" style="left:0;top:0;width:560px;bottom:0;padding:22px;">
+          <div style="font-size:15px;font-weight:600;margin-bottom:8px;">已配置镜头</div>
+          <div id="camCount" class="chip" style="width:max-content;margin-bottom:12px;">0 个</div>
+          <div id="camList" style="display:flex;flex-direction:column;gap:8px;overflow-y:auto;color:var(--off);font-size:13px;"></div>
+        </div>
+        <div class="gcard" style="right:0;top:0;width:400px;bottom:0;padding:22px;display:flex;flex-direction:column;gap:14px;">
+          <div style="font-size:14px;font-weight:600;">添加镜头</div>
+          <input class="sin" id="camEid" placeholder="camera.porch / camera.hall">
+          <button class="ctbtn amber" style="width:100%;height:46px;" onclick="camAdd()">＋ 添加镜头</button>
+          <button class="ctbtn" style="width:100%;height:46px;background:var(--surf2);color:var(--off);border:1px solid var(--line);" onclick="camDel()">− 删除选中</button>
+          <button class="ctbtn sky" style="width:100%;height:46px;" onclick="go('monitor')">进入监控 →</button>
+        </div>
+      </div>
+
+    </div>
+    <span class="lab" style="left:26px;bottom:26px;color:var(--dim);">其余配置请通过网页配置 (:8080)</span>
+  </div>
+
+  <!-- ================= ENG 工程 ================= -->
+  <div class="screen" id="scr-eng">
+    <div id="engGate">
+      <div class="gcard" style="left:50%;transform:translateX(-50%);top:110px;width:480px;padding:34px;">
+        <div style="display:flex;justify-content:center;margin-bottom:8px;font-size:38px;">🔐</div>
+        <div style="text-align:center;font-size:18px;font-weight:700;margin-bottom:6px;">工程模式</div>
+        <div style="text-align:center;color:var(--off);font-size:12px;margin-bottom:22px;">请输入工程密码以继续</div>
+        <input class="sin" id="engPass" type="password" placeholder="••••••" style="text-align:center;letter-spacing:6px;font-size:20px;height:52px;" onkeydown="if(event.key==='Enter')engOk()">
+        <div style="text-align:center;color:var(--rose);font-size:12px;margin-top:12px;height:16px;" id="engSt"></div>
+        <button class="ctbtn sky" style="width:100%;height:50px;margin-top:10px;" onclick="engOk()">确 定</button>
+      </div>
+    </div>
+    <div id="engCfg" style="display:none;">
+      <div class="hbar"><button class="gbtn" style="position:static;width:130px;height:38px;" onclick="go('home')">‹ 完成</button>
+        <span style="margin-left:16px;font-size:17px;font-weight:700;">工程配置</span><div class="right"><span class="chip" id="engSaved"></span></div></div>
+      <div class="gcard" style="left:50%;transform:translateX(-50%);top:100px;width:620px;padding:30px;display:grid;gap:16px;">
+        <div><div class="lab" style="position:static;margin-bottom:6px;">平台服务器</div><input class="sin" id="ePlatform" placeholder="IP 或 域名:端口"></div>
+        <div><div class="lab" style="position:static;margin-bottom:6px;">管理机地址</div><input class="sin" id="eMgmt" placeholder="IP 或 域名"></div>
+        <div><div class="lab" style="position:static;margin-bottom:6px;">物业中心地址</div><input class="sin" id="eEstate" placeholder="IP 或 域名"></div>
+        <div class="srow" style="margin-top:6px;gap:12px;">
+          <button class="ctbtn sky"  style="flex:1;height:48px;" onclick="engSave()">💾 保存</button>
+          <button class="ctbtn"      style="flex:1;height:48px;background:var(--surf2);color:var(--ton);border:1px solid var(--line);" onclick="engLock()">🔒 锁定</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= LOCK ================= -->
+  <div class="screen" id="scr-lock">
+    <div style="position:absolute;top:120px;width:1024px;text-align:center;"><span class="clock" id="lockClock" style="font-size:72px;font-weight:200;letter-spacing:4px;color:#dfe9ff;text-shadow:0 0 30px rgba(56,189,248,.35);">--:--</span></div>
+    <div style="position:absolute;top:210px;width:1024px;text-align:center;color:var(--dim);font-size:14px;" id="lockDate">2026-09-11 星期五</div>
+    <div class="ring" onclick="go('home')"><div class="ri">🔓</div><div class="rt">点按解锁</div></div>
+    <div class="unlock-hint" style="position:absolute;bottom:60px;width:1024px;text-align:center;">触摸屏幕任意处解锁</div>
+  </div>
+
+  <!-- ================= DASHBOARD 智能家居 ================= -->
+  <div class="screen" id="scr-dashboard">
+    <div class="hbar"><button class="gbtn" style="position:static;width:96px;height:38px;" onclick="go('home')">‹ 返回</button>
+      <span style="margin-left:16px;font-size:17px;font-weight:700;">智能家居</span>
+      <div class="right"><span class="chip" style="color:var(--emerald);">● 已连接 HA</span></div>
+    </div>
+    <div id="dashGrid" style="position:absolute;left:26px;top:86px;right:26px;bottom:176px;display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:96px;gap:16px;overflow-y:auto;"></div>
+    <div class="gcard" style="left:26px;right:26px;bottom:22px;height:150px;padding:18px;">
+      <div style="font-size:12px;color:var(--off);margin-bottom:12px;">本机 · 立林实体</div>
+      <div style="display:flex;gap:14px;">
+        <div class="dgcard" style="flex:1;" onclick="go('home')"><div class="di ic-sky">🔑</div><div><div class="nm">门锁</div><div class="st">待机</div></div><span class="onst">正常</span></div>
+        <div class="dgcard" style="flex:1;" onclick="go('home')"><div class="di ic-rose">🌙</div><div><div class="nm">免扰</div><div class="st" id="dDndSt">已关闭</div></div><span class="offst">OFF</span></div>
+        <div class="dgcard" style="flex:1;" onclick="go('home')"><div class="di ic-amber">🔔</div><div><div class="nm">振铃</div><div class="st" id="dRingSt">已开启</div></div><span class="onst">ON</span></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- 控制弹层 -->
+<div class="modalmask" id="modal"><div class="modal">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+    <h3 style="margin:0;" id="mTitle">灯 · 客厅吸顶灯</h3><span class="mbtn" onclick="closeModal()">✕ 关闭</span>
+  </div>
+  <div id="mBody"></div>
+</div></div>
+
+<script>
+const SCREENS=["home","talk","monitor","elevator","alarm","record","settings","eng","lock","dashboard"];
+function go(id){
+  SCREENS.forEach(s=>{const el=document.getElementById("scr-"+s); if(el) el.classList.remove("on");});
+  const t=document.getElementById("scr-"+id); if(t) t.classList.add("on");
+  if(id==="dashboard") dashBuild();
+  if(id==="elevator") floorInit();
+  if(id==="eng") engEnter();
+}
+function tick(){
+  const n=new Date();
+  const h=String(n.getHours()).padStart(2,"0"), m=String(n.getMinutes()).padStart(2,"0"), d=String(n.getDate()).padStart(2,"0"), mo=String(n.getMonth()+1).padStart(2,"0");
+  const w=["星期日","星期一","星期二","星期三","星期四","星期五","星期六"][n.getDay()];
+  const t=h+":"+m, dt=`${w} ${n.getFullYear()}-${mo}-${d}`;
+  const a=document.getElementById("homeClock"), b=document.getElementById("homeDate"), c=document.getElementById("lockClock"), e=document.getElementById("lockDate");
+  if(a)a.textContent=t; if(b)b.textContent=dt; if(c)c.textContent=t;
+  if(e)e.textContent=`${dt} ${t}`;
+}
+setInterval(tick,1000); tick();
+
+function unlock(){ flash(); }
+function flash(){ const f=document.getElementById("frame"); f.style.outline="2px solid rgba(56,189,248,.6)"; setTimeout(()=>f.style.outline="",350); }
+
+let ringOn=true, dndOn=false;
+function toggleRing(){ ringOn=!ringOn;
+  const c=document.getElementById("ringChip"); if(c) c.textContent=ringOn?"🔔 静音":"🔕 已静音";
+  const d=document.getElementById("dRingSt"); if(d) d.textContent=ringOn?"已开启":"已关闭"; }
+function toggleDnd(){ dndOn=!dndOn; const s=document.getElementById("setDnd"); if(s) s.textContent=dndOn?"已开启":"关闭";
+  const d=document.getElementById("dDndSt"); if(d) d.textContent=dndOn?"已开启":"已关闭"; }
+
+/* ---------- ELEVATOR ---------- */
+function floorInit(){
+  const c=document.getElementById("floors"); if(!c||c.children.length) return;
+  for(let f=1;f<=16;f++){ const row=Math.floor((f-1)/8), col=(f-1)%8;
+    const d=document.createElement("div"); d.className="fc";
+    d.style.left=(col*84)+"px"; d.style.top=(row*72)+"px"; d.textContent=f;
+    d.onclick=()=>{ document.querySelectorAll('#floors .fc').forEach(x=>x.classList.remove("sel")); d.classList.add("sel");
+      const st=document.getElementById("elevState"); if(st) st.textContent=`已通知 ${f} 层 · 联动呼叫`; };
+    c.appendChild(d); }
+}
+
+/* ---------- TALK ---------- */
+function talkSet(on){ const st=document.getElementById("talkState"); if(st) st.textContent=on?"通话中":"空闲(待接听)"; }
+
+/* ---------- ALARM ---------- */
+function arm(m){ const n=["撤防","居家警戒","外出布防"][m];
+  const st=document.getElementById("alarmState"); if(st) st.textContent="报警状态: "+n;
+  ["am0","am1","am2"].forEach((id,i)=>{ const b=document.getElementById(id); if(b) b.classList.toggle("sel",i===m); }); }
+
+/* ---------- RECORD ---------- */
+let snapFiles=[];
+function recordTab(k){
+  document.querySelectorAll('#scr-record .rtab').forEach((b,i)=>b.classList.toggle("sel",i===k));
+  const snap=(k===0);
+  document.getElementById("recSnapArea").style.display=snap?"":"none";
+  document.getElementById("recLogArea").style.display=snap?"none":"";
+  if(!snap){ const log=document.getElementById("recLog");
+    log.textContent=`--- ${k===1?"呼叫记录":"报警记录"} ---\n\n暂无记录\n\n(布防/呼叫等事件将在此列出)`; }
+  const st=document.getElementById("recStatus"); if(st) st.textContent = snap?"就绪":(k===1?"呼叫记录":"报警记录");
+}
+function snapNow(){ const ts=new Date(); const p=String(ts.getHours())+String(ts.getMinutes()).padStart(2,"0")+String(ts.getSeconds()).padStart(2,"0");
+  snapFiles.unshift(`snap_${String(ts.getFullYear())}${p}.bmp`);
+  const st=document.getElementById("recStatus"); if(st) st.textContent=`已保存 ${snapFiles[0].replace(".bmp","")}`; recDraw(); }
+function clearSnap(){ snapFiles=[]; const st=document.getElementById("recStatus"); if(st) st.textContent="已清空"; recDraw(); }
+function recDraw(){ const el=document.getElementById("recList"); if(el) el.textContent=snapFiles.length?snapFiles.join("　"):"(无记录)"; }
+
+/* ---------- SETTINGS ---------- */
+function stab(i){
+  document.querySelectorAll('#scr-settings .tbtn').forEach((b,k)=>{ if(b.getAttribute("onclick")==="go('eng')"){} else b.classList.toggle("sel",k===i); });
+  document.querySelectorAll('.apanel').forEach((b,k)=>{ b.classList.remove("on"); if(k===i)b.classList.add("on"); });
+  if(i===0) setStatus("WiFi: N/A"); if(i===1) setStatus("已连接 100M");
+}
+function setStatus(s){ const el=document.getElementById("setStatus"); if(el) el.textContent=s; }
+const AP_MOCK=[
+  {f:"Leelen-Home_5G", r:"-55dBm · WPA2", lock:true},{f:"Leelen-Guest",r:"-62dBm · WPA2",lock:true},
+  {f:"CMCC-Leelen",r:"-48dBm · WPA2",lock:true},{f:"Open-Free_WiFi",r:"-70dBm · 开放",lock:false},
+  {f:"Xiaomi_Router A",r:"-58dBm · WPA3",lock:true},{f:"ChinaNet-BM7m",r:"-73dBm · WPA2",lock:true}];
+function drawAP(){
+  const el=document.getElementById("apList"); if(!el||el.children.length) return;
+  AP_MOCK.forEach(a=>{ const r=document.createElement("div");
+    r.innerHTML=`<span style="font-size:14px;">${a.lock?"🔒":"📶"}</span><div style="flex:1"><div style="font-size:13px;font-weight:600;">${a.f}</div><div style="font-size:11px;color:var(--dim);">${a.r}</div></div>`;
+    r.style.cssText="display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;cursor:pointer;background:var(--surf2);transition:.12s;";
+    r.onmouseenter=()=>r.style.borderColor="rgba(56,189,248,.5)"; r.onmouseleave=()=>r.style.borderColor="";
+    r.onclick=()=>{ const w=document.getElementById("wSsid"); if(w) w.value=a.f; };
+    el.appendChild(r); });
+}
+function wscan(){ drawAP(); setStatus("WiFi: 扫描中…"); setTimeout(()=>setStatus("WiFi: 6 个网络可用"),400); }
+function wconn(){ const s=document.getElementById("wSsid").value; if(!s){ setStatus("请选择网络"); return; }
+  setStatus("连接中…"); setTimeout(()=>{ setStatus(`已连接 ${s}`); const l=document.getElementById("wStateLbl"); if(l) l.textContent=`已连接 · 192.168.1.66`; },900); }
+let ethDhcp=true;
+function ethMode(d){ ethDhcp=d; ["mDhcp","mStatic"].forEach((id,i)=>{ const b=document.getElementById(id); if(b) b.classList.toggle("sel", (d? i===0 : i===1)); });
+  ["eIp","eMask","eGw","eDns"].forEach(id=>{ const el=document.getElementById(id); if(el){ el.disabled=d; el.style.opacity=d?"0.4":"1"; }}); }
+function ethApply(){ const ip=document.getElementById("eIp").value||"192.168.1.10";
+  const t=document.getElementById("ethIp"); if(t) t.textContent=ethDhcp?"192.168.1.66":ip;
+  setStatus(ethDhcp?"已应用 DHCP (192.168.1.66)":"已应用静态 "+ip); }
+function lang(l){ const zh=l==="zh"; setStatus(zh?"简体 · 已生效":"繁體 · 已生效"); }
+let bl=[];
+function blAdd(){ const v=(document.getElementById("blNum").value||"").trim(); if(v){ bl.push(v); blDraw(); } }
+function blDel(){ const v=(document.getElementById("blNum").value||"").trim(); bl=bl.filter(x=>x!==v); blDraw(); }
+function blDraw(){ const el=document.getElementById("blList"); if(el) el.textContent=bl.length?bl.join("\n"):"(空)"; }
+let haCards=["switch.leelen_unlock","switch.leelen_dnd","light.jk_ceiling"];
+function haAdd(){ const v=(document.getElementById("haEid").value||"").trim();
+  if(v && !haCards.includes(v)) haCards.push(v); document.getElementById("haEid").value=""; haDraw(); }
+function haDel(){ const v=(document.getElementById("haEid").value||"").trim(); haCards=haCards.filter(x=>x!==v); haDraw(); }
+function haDraw(){ const el=document.getElementById("haList"); if(el) el.textContent=haCards.length?haCards.join("\n"):"(无卡片)";
+  const st=document.getElementById("haState"); if(st) st.textContent=`已连接 · 卡片 ${haCards.length}`; }
+/* 监控镜头:配置列表 + 预览镜头循环 */
+let cams=["camera.porch","camera.garage","camera.hall"];
+let curLens=0; /* 0=本地,1..N=远端镜头 */
+function camAdd(){ const v=(document.getElementById("camEid").value||"").trim();
+  if(v && !cams.includes(v)) cams.push(v); document.getElementById("camEid").value=""; camDraw(); }
+function camDel(){ const v=(document.getElementById("camEid").value||"").trim(); cams=cams.filter(x=>x!==v);
+  if(curLens>cams.length) curLens=0; camDraw(); document.getElementById("camEid").value=""; }
+function camDraw(){
+  const el=document.getElementById("camList"); if(!el) return;
+  el.innerHTML=cams.length?cams.map((c,i)=>
+    `<div style="display:flex;align-items:center;gap:8px;"><span style="color:var(--emerald);">●</span><div style="flex:1;font-size:13px;color:var(--ton);"><b>镜头 ${String(i+1).padStart(2,"0")}</b> · <span style="color:var(--dim);">${c}</span></div></div>`
+  ).join(""):"<span style='color:var(--off);'>未配置镜头</span>";
+  const ct=document.getElementById("camCount"); if(ct) ct.textContent=`${cams.length} 个 · 在线 ${cams.length}`;
+  monRender();
+}
+function camCycle(){ curLens=(curLens+1)%(cams.length+1); monRender(); }
+function monRender(){
+  const c=document.getElementById("monCamChip"), s=document.getElementById("monCamSt");
+  if(curLens===0){ if(c)c.textContent="镜头 本地 ⇄"; if(s){ s.textContent="● 实时"; s.style.color="var(--emerald)"; } }
+  else { const id=cams[curLens-1]; if(c)c.textContent=`镜头 ${String(curLens).padStart(2,"0")} ⇄`; if(s){ s.textContent=`● ${(id||"camera").split(".")[1]||id}`; s.style.color="var(--sky)"; } }
+}
+function camDrawAll(){ camDraw(); }
+
+/* ---------- ENG ---------- */
+let engUnlocked=false;
+function engEnter(){ engUnlocked=false; document.getElementById("engGate").style.display="block"; document.getElementById("engCfg").style.display="none";
+  const lg=document.getElementById("engGate"); lg.style.display="block"; document.getElementById("engSt").textContent=""; document.getElementById("engPass").value="";
+  document.getElementById("engSaved").textContent=""; }
+function engOk(){ const pg=document.getElementById("engPass");
+  if(pg.value==="999999"){ engUnlocked=true; document.getElementById("engGate").style.display="none"; document.getElementById("engCfg").style.display="block"; }
+  else { document.getElementById("engSt").textContent="密码错误,请重新输入"; pg.value=""; } }
+function engLock(){ engEnter(); }
+function engSave(){ document.getElementById("engSaved").textContent="✓ 已保存"; }
+
+/* ---------- DASHBOARD ---------- */
+const ENT=[
+  {id:"switch.leelen_unlock",fy:"门锁",dom:"switch",on:false},{id:"switch.leelen_dnd",fy:"免扰",dom:"switch",on:dndOn},
+  {id:"light.jk_ceiling",fy:"客厅吸顶灯",dom:"light",on:true,bri:80,cct:45},{id:"light.zha_floor",fy:"卧室落地灯",dom:"light",on:false,bri:30,cct:20},
+  {id:"cover.lv_curtain",fy:"电动窗帘",dom:"cover",pos:60},{id:"climate.zhu_air",fy:"客厅空调",dom:"climate",temp:26,cur:24.5,mode:0},
+  {id:"fan.shua_ceiling",fy:"吊扇",dom:"fan",on:true,speed:55},{id:"sensor.shua_temp",fy:"室内温度",dom:"sensor",state:"24.5",unit:"°C"},
+  {id:"sensor.shua_humi",fy:"室内湿度",dom:"sensor",state:"58",unit:"%"},{id:"sensor.door_24",fy:"入户门磁",dom:"sensor",state:"已关闭"},
+  {id:"switch.wash_plug",fy:"洗衣机插座",dom:"switch",on:false},{id:"switch.hot_water",fy:"热水器",dom:"switch",on:true}];
+const ICON={switch:"🔌",light:"💡",cover:"🪟",climate:"❄️",fan:"🌀",sensor:"📡"};
+function dashBuild(){
+  const g=document.getElementById("dashGrid"); if(g.childElementCount) return; g.innerHTML="";
+  ENT.forEach(e=>{ const c=document.createElement("div"); c.className="dgcard";
+    c.innerHTML=`<div class="di ic-sky">${ICON[e.dom]||"⚙️"}</div><div><div class="nm">${e.fy}</div><div class="st">${e.dom} · ${e.id}</div></div>
+      <span class="${(e.dom==="sensor")?"onst":(e.on?"onst":"offst")}">${(e.dom==="sensor")?e.state+" "+e.unit:(e.on?"ON":"OFF")}</span>`;
+    if(e.dom!=="sensor") c.onclick=()=>openPanel(e.id);
+    g.appendChild(c); });
+}
+function openPanel(id){ const e=ENT.find(x=>x.id===id); if(!e) return;
+  document.getElementById("mTitle").textContent=`${e.fy} · ${e.id}`;
+  const B=document.getElementById("mBody"); let h="";
+  if(e.dom==="switch"||e.dom==="fan"){ h=`<div style="text-align:center;font-size:40px;margin:8px;">${e.on?"🟢":"⚪"}</div>
+    <div style="text-align:center;color:${e.on?"var(--emerald)":"var(--dim)"};margin-bottom:16px;">${e.on?"已开启":"已关闭"}</div>
+    <button class="ctbtn ${e.on?"rose":"green"}" style="width:100%;" onclick="closeModal()">${e.on?"关闭":"开启"}</button>`; }
+  else if(e.dom==="light"){ h=`<div class="srow" style="margin:8px 0;"><span>💡</span><input type="range" class="ssw" value="${e.bri}"><b>${e.bri}%</b></div>
+    <div class="srow" style="margin:8px 0;"><span>🌡</span><input type="range" class="ssw" min="0" max="100" value="${e.cct}"><b>色温</b></div>
+    <button class="ctbtn ${e.on?"rose":"sky"}" style="width:100%;" onclick="closeModal()">${e.on?"关闭":"开启"}</button>`; }
+  else if(e.dom==="climate"){ h=`<div style="display:flex;gap:10px;margin:6px 0 16px;">${["制冷","制热","送风","除湿"].map((m,i)=>`<button class="mbtn ${i===e.mode?"sel":""}">${m}</button>`).join("")}</div>
+    <div class="srow"><span style="color:var(--off)">当前室温</span><b style="margin-left:auto">${e.cur}°C</b></div>
+    <div class="srow" style="margin-top:14px;"><button class="mbtn">−</button><span style="font-size:26px;font-weight:700;">${e.temp}°</span><button class="mbtn">+</button><button class="ctbtn sky" style="margin-left:auto;padding:9px 22px;" onclick="closeModal()">确定</button></div>`; }
+  else { h=`<div style="text-align:center;font-size:30px;padding:18px;">${e.state}${e.unit||""}</div>`; }
+  B.innerHTML=h; document.getElementById("modal").classList.add("on");
+}
+function closeModal(){ document.getElementById("modal").classList.remove("on"); }
+
+// 进入设置时初始化
+const __gs=go; go=(id)=>{ __gs(id); if(id==="settings"){ drawAP(); haDraw(); camDraw(); setStatus("WiFi: N/A"); } if(id==="record"){ recordTab(0); } if(id==="monitor"){ camDraw(); } };
+</script>
+</body>
+</html>
