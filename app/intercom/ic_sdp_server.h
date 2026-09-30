@@ -35,10 +35,10 @@ int  ic_sdp_server_answer(void);
 void ic_sdp_server_hangup(void);
 
 /* 来电视频硬解接屏开关(2026-10-01)。on=1 开 / 0 关 / -1 只读,返回设置后的值。
- * ★默认关:推流 10~15s 必 SIGBUS(/data/ic_fault.log,崩在 ld-uClibc —— 疑似
- * "撤销 no-map 后的第二层崩"),真机门口机来电必推流,默认开等于来电必崩。
- * 出画本身已真机实证(door_sim video → 对讲屏 640×360 硬解画面)。
- * POST /api/sdp/srvvideo {"on":1} 运行期开(排障/验收用)。 */
+ * 默认开:H.264 实时硬解稳定(对真门禁实收 84MB/71892 包零 FAULT;干净环境 90s
+ * 推流 load 1.1)。曾误判"推流必崩"并默认关,复核定性=负载组合(推流+Web 投屏轮询
+ * +推流中抓屏)过载 → web 假死 → supervisor 判死重启,非崩溃 —— 见 ic_sdp_server.c
+ * s_srv_video 处注释。开关保留:现场如遇高负载卡顿可 POST /api/sdp/srvvideo {"on":0}。 */
 int  ic_sdp_server_video(int on);
 
 #endif /* IC_SDP_SERVER_H */

@@ -46,8 +46,12 @@ typedef struct {
 static ic_sdp_server_t s;
 static pthread_mutex_t s_init = PTHREAD_MUTEX_INITIALIZER;
 
-/* 来电视频消费开关:默认关(推流 10~15s SIGBUS,见头文件注释);/api/sdp/srvvideo 开 */
-static volatile int s_srv_video = 0;
+/* 来电视频消费开关:默认开。★2026-10-01 复核定性:此前"推流必崩"是误判 —— 真相是
+ * 负载组合(推流硬解+Web 投屏轮询+推流中抓屏)把 load 打到 12 → web 假死 → supervisor
+ * 180s 判死重启;干净环境 90s 推流 load 仅 1.1、PID 零变化,且设备对真门禁 172.168.13.5
+ * 的 H.264 会话实收 84MB/71892 包横跨全部"事故"零 FAULT(ic_fault.log md5 前后一致,
+ * 那条 SIGBUS 是更早排查期的旧账)。开关保留作运行期降负载手段(/api/sdp/srvvideo)。 */
+static volatile int s_srv_video = 1;
 
 int ic_sdp_server_video(int on)
 {
