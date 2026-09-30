@@ -259,8 +259,10 @@
          本规则靠后,同权重 !important 时胜出)。 */
       .btn-primary, .btn-secondary { width: auto !important; }
 
-      /* 内联 display:flex 的行:让其可换行,按钮文字保持一行 */
-      .tab-content.active div[style*="display:flex"] { flex-wrap: wrap; }
+      /* 内联 display:flex 的行:让其可换行,按钮文字保持一行。
+       ★必须排除纵向容器([style*="flex-direction:column"]):column + wrap =
+       交叉轴拆列 —— 呼叫记录列表曾被拆成左右两列(2026-09-30 实测)。 */
+      .tab-content.active div[style*="display:flex"]:not([style*="flex-direction:column"]) { flex-wrap: wrap; }
       .tab-content.active .btn-primary, .tab-content.active .btn-secondary { white-space: nowrap; }
       .tab-content.active div[style*="display:flex"] > .btn-primary,
       .tab-content.active div[style*="display:flex"] > .btn-secondary { flex: 0 0 auto; }
@@ -484,7 +486,7 @@
                   <button class="btn-secondary" style="padding:4px 8px;font-size:11px;color:#f87171;" onclick="clearNotifyHistoryUI()">🗑️ 清空记录</button>
                 </div>
               </div>
-              <div id="notifyHistoryContainer" style="max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;font-size:12px;">
+              <div id="notifyHistoryContainer" style="max-height:220px;overflow-y:auto;display:flex;flex-direction:column;flex-wrap:nowrap;gap:4px;font-size:12px;">
                 <div style="color:var(--text-secondary);text-align:center;padding:10px;">加载中...</div>
               </div>
             </div>
@@ -1597,12 +1599,12 @@
           }
           let html = '';
           if (call.length) {
-            html += '<div style="font-size:11px;font-weight:700;color:#38bdf8;margin:4px 0 2px;">📞 门禁呼叫 (' + call.length + ')</div>';
-            html += call.map(l => '<div style="background:rgba(15,23,42,0.4);border:1px solid rgba(255,255,255,0.06);border-radius:6px;padding:4px 8px;font-family:monospace;font-size:11px;color:#cbd5e1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + String(l).replace(/</g, '&lt;') + '</div>').join('');
+            html += '<div style="font-size:11px;font-weight:700;color:#38bdf8;margin:4px 0 2px;flex:0 0 auto;">📞 门禁呼叫 (' + call.length + ')</div>';
+            html += call.map(l => '<div style="background:rgba(15,23,42,0.4);border:1px solid rgba(255,255,255,0.06);border-radius:6px;padding:4px 8px;font-family:monospace;font-size:11px;color:#cbd5e1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 0 auto;max-width:100%;">' + String(l).replace(/</g, '&lt;') + '</div>').join('');
           }
           if (alarm.length) {
-            html += '<div style="font-size:11px;font-weight:700;color:#f87171;margin:6px 0 2px;">🚨 报警 (' + alarm.length + ')</div>';
-            html += alarm.map(l => '<div style="background:rgba(127,29,29,0.3);border:1px solid rgba(239,68,68,0.2);border-radius:6px;padding:4px 8px;font-family:monospace;font-size:11px;color:#fecaca;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + String(l).replace(/</g, '&lt;') + '</div>').join('');
+            html += '<div style="font-size:11px;font-weight:700;color:#f87171;margin:6px 0 2px;flex:0 0 auto;">🚨 报警 (' + alarm.length + ')</div>';
+            html += alarm.map(l => '<div style="background:rgba(127,29,29,0.3);border:1px solid rgba(239,68,68,0.2);border-radius:6px;padding:4px 8px;font-family:monospace;font-size:11px;color:#fecaca;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 0 auto;max-width:100%;">' + String(l).replace(/</g, '&lt;') + '</div>').join('');
           }
           con.innerHTML = html;
         }).catch(() => {

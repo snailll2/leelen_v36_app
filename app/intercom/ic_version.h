@@ -6,6 +6,6 @@
 #ifndef IC_VERSION_H
 #define IC_VERSION_H
 
-#define IC_VERSION_STR   "1.0.110+20260930-633aeaed-dirty"
+#define IC_VERSION_STR   "1.0.111+20260930-b9c1117c-dirty"
 
 #endif /* IC_VERSION_H */
