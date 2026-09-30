@@ -34,4 +34,11 @@ int  ic_sdp_server_answer(void);
 /* 挂断当前通话/呼叫:回 0x14 + 停音频,复位到空闲监听。 */
 void ic_sdp_server_hangup(void);
 
+/* 来电视频硬解接屏开关(2026-10-01)。on=1 开 / 0 关 / -1 只读,返回设置后的值。
+ * ★默认关:推流 10~15s 必 SIGBUS(/data/ic_fault.log,崩在 ld-uClibc —— 疑似
+ * "撤销 no-map 后的第二层崩"),真机门口机来电必推流,默认开等于来电必崩。
+ * 出画本身已真机实证(door_sim video → 对讲屏 640×360 硬解画面)。
+ * POST /api/sdp/srvvideo {"on":1} 运行期开(排障/验收用)。 */
+int  ic_sdp_server_video(int on);
+
 #endif /* IC_SDP_SERVER_H */

@@ -195,6 +195,48 @@ def cmd_decode(a):
     print(json.dumps(parse(bytes.fromhex(a.hex)), ensure_ascii=False, indent=2))
 
 
+def cmd_video(a):
+    """模拟门口机往设备 9078 推 H.264(Annex-B)。
+
+    封装 = ic_sdp_client.handle_video / ic_sdp_server.srv_handle_video 的解析逆向:
+      UDP 载荷 = 12B RTP + 4B 头 + 2B 大端媒体长 + 媒体字节
+      头 byte15 高 2bit = 帧位置(00单包/01帧首/10中段/11帧末),0x40=关键帧/0x10=非关键
+    设备侧 H.264 逐包喂硬解,还有 IDR 卫生闸 —— 所以**必须从文件头(SPS/PPS/IDR)开始发**,
+    循环回卷天然满足(每个 GOP 头都是参数集)。
+    """
+    if not os.path.isfile(a.file):
+        sys.exit(f"[video] 找不到 {a.file}")
+    data = open(a.file, "rb").read()
+    print(f"[video] 素材 {a.file} {len(data)}B → {a.to_ip}:9078  {a.fps}fps 循环 {a.secs}s")
+    s = sock_bound(a.src_ip, 9078)
+    peer = (a.to_ip, 9078)
+    ssrc = random.getrandbits(32) or 1
+    seq = ts = sent = 0
+    pkt_int = a.mtu / (a.bitrate * 1000 / 8)      # 按目标码率匀速,不按帧边界
+    next_t = time.time()
+    t_end = time.time() + a.secs
+    off = 0
+    while time.time() < t_end:
+        chunk = data[off:off + a.mtu]
+        if not chunk:
+            off, chunk = 0, data[:a.mtu]          # 回卷:GOP 头又是 SPS/PPS/IDR
+        tail = off + a.mtu >= len(data)
+        # 位置位:组首 01 / 组末 11 / 单块 00 / 中段 10(粗粒度,设备只用于嗅探门)
+        pos = 0b00 if (off == 0 and tail) else (0b01 if off == 0 else (0b11 if tail else 0b10))
+        # 关键帧标志:块内扫 NAL(5=IDR,7=SPS,8=PPS)
+        kf = 0x40 if any(chunk[k:k+5] in (b"\x00\x00\x00\x01\x65", b"\x00\x00\x00\x01\x67",
+                                          b"\x00\x00\x00\x01\x68") for k in range(0, max(1, len(chunk)-5))) else 0x10
+        hdr = struct.pack("!BBHII", 0x80, 96, seq & 0xffff, ts & 0xffffffff, ssrc)
+        head4 = bytes([0, 0, 0, (pos << 6) | kf])
+        s.sendto(hdr + head4 + struct.pack("!H", len(chunk)) + chunk, peer)
+        seq += 1; ts += 3600 // a.fps; sent += 1; off += a.mtu
+        next_t += pkt_int
+        d = next_t - time.time()
+        if d > 0: time.sleep(d)
+    s.close()
+    print(f"[video] 完成:发 {sent} 包({sent * a.mtu // 1024}KB) → {a.to_ip}:9078")
+
+
 def main():
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -204,9 +246,16 @@ def main():
     h = sub.add_parser("handup"); h.add_argument("--src-ip"); h.add_argument("--to-ip")
     r = sub.add_parser("rtp"); r.add_argument("--to-ip", required=True)
     r.add_argument("--src-ip"); r.add_argument("--secs", type=int, default=10)
+    v = sub.add_parser("video"); v.add_argument("--to-ip", required=True)
+    v.add_argument("--file", default=os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                                  "captures", "orig_mon.h264"))
+    v.add_argument("--src-ip"); v.add_argument("--secs", type=int, default=15)
+    v.add_argument("--fps", type=int, default=25); v.add_argument("--mtu", type=int, default=1400)
+    v.add_argument("--bitrate", type=int, default=2500, help="kbps,控制发包节奏")
     d = sub.add_parser("decode"); d.add_argument("hex")
     a = p.parse_args()
-    {"call": cmd_call, "handup": cmd_handup, "rtp": cmd_rtp, "decode": cmd_decode}[a.cmd](a)
+    {"call": cmd_call, "handup": cmd_handup, "rtp": cmd_rtp,
+     "video": cmd_video, "decode": cmd_decode}[a.cmd](a)
 
 
 if __name__ == "__main__":

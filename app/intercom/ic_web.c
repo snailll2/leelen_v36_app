@@ -5802,6 +5802,18 @@ static void ic_web_route(int c, const char * req)
         ic_web_respond(c, 200, "application/json", "{\"ok\":1}");
         return;
     }
+    /* POST /api/sdp/srvvideo {"on":0|1}:被叫来电视频硬解接屏开关。★默认关 ——
+     * 推流 10~15s 必 SIGBUS(/data/ic_fault.log,BSP 第二层崩待定位),真机门口机
+     * 来电必推流,默认开等于来电必崩;出画已真机实证,排障/验收时开。 */
+    if (strcmp(method, "POST") == 0 && strncmp(path, "/api/sdp/srvvideo", 17) == 0) {
+        char * body = strstr(req, "\r\n\r\n");
+        int on = body ? jget_int(body + 4, "on", -1) : -1;
+        int cur = ic_sdp_server_video(on);
+        char b[40];
+        snprintf(b, sizeof b, "{\"ok\":1,\"video\":%d}", cur);
+        ic_web_respond(c, 200, "application/json", b);
+        return;
+    }
     if (strcmp(method, "POST") == 0 && strncmp(path, "/api/sdp/unlock", 15) == 0) {
         ic_sdp_client_unlock();
         ic_web_respond(c, 200, "application/json", "{\"ok\":1}");

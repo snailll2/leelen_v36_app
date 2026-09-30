@@ -18,9 +18,11 @@
 #include "ic_action.h"
 #include "ic_config.h"
 #include "ic_talk.h"           /* ic_talk_notify_*(UI 线程消费的呼入通知) */
+#include "ic_monitor.h"        /* ic_monitor_feed_h264/feed_jpeg:来电视频→硬解上屏 */
 
 #define IC_SDP_PT_SIGNAL 5060
 #define IC_SDP_PT_AUDIO  7078
+#define IC_SDP_PT_VIDEO  9078
 
 typedef struct {
     volatile int run;            /* 线程退出标志:跨线程写读,必须 volatile */
@@ -29,14 +31,32 @@ typedef struct {
     char  peer_ip[32];
     char  peer_num[16];
     uint32_t sid, token;
-    int   s5060, a7078;
+    int   s5060, a7078, v9078;
     pthread_t tid;
     pthread_mutex_t lock;
     uint32_t aseq, ats, assrc;   /* 上行 RTP(通话中) */
+    /* 来电视频(2026-10-01):对端 ACK 协商 Video=H264/90000,接通后对端推 9078。
+     * 收包侧状态与 ic_sdp_client.handle_video 同款,简化版(被叫只有一个对端)。 */
+    uint32_t vssrc;              /* 主流 SSRC(首包绑定) */
+    long long vssrc_ms;          /* 主流最后收包时刻(静默>2s 换绑,门口机续推常见) */
+    int h264_ready;              /* IDR/SPS/PPS 卫生闸:见到关键帧才放行 P 帧 */
+    long vpkts, vskip;
 } ic_sdp_server_t;
 
 static ic_sdp_server_t s;
 static pthread_mutex_t s_init = PTHREAD_MUTEX_INITIALIZER;
+
+/* 来电视频消费开关:默认关(推流 10~15s SIGBUS,见头文件注释);/api/sdp/srvvideo 开 */
+static volatile int s_srv_video = 0;
+
+int ic_sdp_server_video(int on)
+{
+    if (on >= 0) {
+        s_srv_video = on ? 1 : 0;
+        printf("[sdp-srv] 来电视频接屏 = %s\n", s_srv_video ? "ON" : "off");
+    }
+    return s_srv_video;
+}
 
 static const char * srv_my_num(void)
 {
@@ -52,7 +72,7 @@ static int udp_bind(int port)
     int on = 1;
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
     setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, "eth0", 5);
-    if (port == IC_SDP_PT_AUDIO) {
+    if (port == IC_SDP_PT_AUDIO || port == IC_SDP_PT_VIDEO) {
         int sz = 1 << 20;
         setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &sz, sizeof sz);
     }
@@ -124,15 +144,75 @@ static void srv_hangup_common(int reply)
     int had = (s.state == IC_SDP_SVC_RINGING || s.state == IC_SDP_SVC_ACTIVE);
     s.state = IC_SDP_SVC_IDLE;
     if (had && reply && s.s5060 >= 0) srv_send_handup();
+    if (had) { s.vssrc = 0; s.h264_ready = 0; }   /* 视频状态随会话复位 */
     pthread_mutex_unlock(&s.lock);
     if (!had) return;
 
     ic_audio_mic_del(srv_mic_cb);
     ic_audio_set_call(0);
     ic_audio_stop_play();
+    ic_monitor_sdp_set_active(0);      /* 停来电视频消费,对讲屏回落本地预览 */
     ic_action_set_call_state(IC_CALL_IDLE);
     ic_talk_notify_idle();
     printf("[sdp-srv] HUNGUP %s%s\n", s.peer_num, reply ? "" : " (对端挂断)");
+}
+
+/* ---- 来电视频(9078,通话中才消费):封装同主叫 handle_video ——
+ * 载荷 = 12B RTP + 4B 头 + 2B 长度 + 媒体(H.264 Annex-B 字节流)。
+ * 与主叫的差异:被叫只有一个对端,无"第二路门口机"分流,SSRC 只做
+ * 静默换绑;H.264 IDR 卫生闸 + JPEG 内容嗅探兜底照搬(真机验证过的两条命)。 */
+static void srv_handle_video(const unsigned char * buf, int len)
+{
+    if (!s_srv_video) return;          /* 开关关:包进来直接丢,不喂硬解(必崩路径) */
+    int st;
+    pthread_mutex_lock(&s.lock); st = s.state; pthread_mutex_unlock(&s.lock);
+    if (st != IC_SDP_SVC_ACTIVE || len < 18 + 4) return;
+
+    long long now = (long long)time(0) * 1000;   /* 粒度够用:换绑判据是秒级 */
+    int ssrc = (buf[8] << 24) | (buf[9] << 16) | (buf[10] << 8) | buf[11];
+    pthread_mutex_lock(&s.lock);
+    if (s.vssrc == 0) {
+        s.vssrc = (uint32_t)ssrc;
+        printf("[sdp-srv] 视频 SSRC 绑定 %#x\n", (uint32_t)ssrc);
+    } else if ((uint32_t)ssrc != s.vssrc) {
+        if (s.vssrc_ms && now - s.vssrc_ms > 2000) {
+            printf("[sdp-srv] 视频 SSRC 换绑 %#x → %#x\n", s.vssrc, (uint32_t)ssrc);
+            s.vssrc = (uint32_t)ssrc;
+        } else { pthread_mutex_unlock(&s.lock); return; }
+    }
+    s.vssrc_ms = now;
+    s.vpkts++;
+    pthread_mutex_unlock(&s.lock);
+
+    const unsigned char * data = buf + 18;
+    int n = len - 18;
+    /* JPEG 内容嗅探兜底(同主叫:门口机对 H264 请求可能仍推 JPEG) */
+    if (n >= 200 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF) {
+        ic_monitor_feed_jpeg(data, n);
+        return;
+    }
+    /* H.264 卫生闸:未就绪只放行含 SPS/PPS/IDR 的包(对端从 GOP 中间开推时
+     * 没有参考帧,喂了也解不出);见到关键帧后放行一切。 */
+    int has_kf = 0, k = 0;
+    while (k + 4 < n) {
+        if (data[k]==0 && data[k+1]==0 && data[k+2]==0 && data[k+3]==1) {
+            int t = data[k+4] & 0x1f;
+            if (t == 5 || t == 7 || t == 8) { has_kf = 1; break; }
+            k += 5;
+        } else if (data[k]==0 && data[k+1]==0 && data[k+2]==1) {
+            int t = data[k+3] & 0x1f;
+            if (t == 5 || t == 7 || t == 8) { has_kf = 1; break; }
+            k += 4;
+        } else k++;
+    }
+    pthread_mutex_lock(&s.lock);
+    if (!s.h264_ready) {
+        if (!has_kf) { s.vskip++; pthread_mutex_unlock(&s.lock); return; }
+        s.h264_ready = 1;
+        printf("[sdp-srv] 视频 H264 就绪(见关键帧,此前丢 %ld 包)→ 硬解上屏\n", s.vskip);
+    }
+    pthread_mutex_unlock(&s.lock);
+    ic_monitor_feed_h264(data, n);
 }
 
 /* ---- 5060 呼入处理 ---- */
@@ -181,22 +261,22 @@ static void srv_handle_signal(const unsigned char * buf, int len,
     }
 }
 
-/* ---- 主线程:select 5060 + 7078 ---- */
+/* ---- 主线程:select 5060 + 7078 + 9078 ---- */
 static void * srv_thread(void * arg)
 {
     (void)arg;
-    int fds[2] = { s.s5060, s.a7078 };
+    int fds[3] = { s.s5060, s.a7078, s.v9078 };
     long last_report = 0, t0 = time(0);
     while (s.run) {
         fd_set rs; FD_ZERO(&rs);
         int maxfd = -1;
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < 3; i++) {
             if (fds[i] >= 0) { FD_SET(fds[i], &rs); if (fds[i] > maxfd) maxfd = fds[i]; }
         }
         struct timeval tv = { 0, 200000 };
         int sr = select(maxfd + 1, &rs, NULL, NULL, &tv);
         if (sr > 0) {
-            for (int i = 0; i < 2; i++) {
+            for (int i = 0; i < 3; i++) {
                 if (fds[i] < 0 || !FD_ISSET(fds[i], &rs)) continue;
                 for (;;) {
                     unsigned char buf[2048];
@@ -211,15 +291,19 @@ static void * srv_thread(void * arg)
                         pthread_mutex_lock(&s.lock); st = s.state; pthread_mutex_unlock(&s.lock);
                         if (st == IC_SDP_SVC_ACTIVE)
                             ic_sdp_audio_play_rtp(buf, (int)n);   /* 通话中才收话音 */
-                    }
+                    } else
+                        srv_handle_video(buf, (int)n);            /* 通话中才消费(内部判) */
                 }
             }
         }
         long now = time(0);
         if (now - last_report > 30) {
-            int st;
-            pthread_mutex_lock(&s.lock); st = s.state; pthread_mutex_unlock(&s.lock);
-            printf("[sdp-srv] %lds state=%d peer=%s\n", now - t0, st, s.peer_num);
+            int st; long vp, vs;
+            pthread_mutex_lock(&s.lock);
+            st = s.state; vp = s.vpkts; vs = s.vskip;
+            pthread_mutex_unlock(&s.lock);
+            printf("[sdp-srv] %lds state=%d peer=%s video %ldpkt(等关键帧丢 %ld)\n",
+                   now - t0, st, s.peer_num, vp, vs);
             last_report = now;
         }
     }
@@ -236,11 +320,13 @@ int ic_sdp_server_start(void)
     s.state = IC_SDP_SVC_IDLE;
     s.s5060 = udp_bind(IC_SDP_PT_SIGNAL);
     s.a7078 = udp_bind(IC_SDP_PT_AUDIO);
-    if (s.s5060 < 0 || s.a7078 < 0) {
-        printf("[sdp-srv] bind fail(客户端正占用 5060/7078?)\n");
+    s.v9078 = udp_bind(IC_SDP_PT_VIDEO);
+    if (s.s5060 < 0 || s.a7078 < 0 || s.v9078 < 0) {
+        printf("[sdp-srv] bind fail(客户端正占用 5060/7078/9078?)\n");
         if (s.s5060 >= 0) close(s.s5060);
         if (s.a7078 >= 0) close(s.a7078);
-        s.s5060 = s.a7078 = -1;
+        if (s.v9078 >= 0) close(s.v9078);
+        s.s5060 = s.a7078 = s.v9078 = -1;
         pthread_mutex_unlock(&s_init);
         return -1;
     }
@@ -249,12 +335,12 @@ int ic_sdp_server_start(void)
     s.exited = 0;
     if (pthread_create(&s.tid, NULL, srv_thread, NULL) != 0) {
         s.run = 0;
-        close(s.s5060); close(s.a7078);
-        s.s5060 = s.a7078 = -1;
+        close(s.s5060); close(s.a7078); close(s.v9078);
+        s.s5060 = s.a7078 = s.v9078 = -1;
         pthread_mutex_unlock(&s_init);
         return -1;
     }
-    printf("[sdp-srv] 被叫监听 up (5060/7078)\n");
+    printf("[sdp-srv] 被叫监听 up (5060/7078/9078)\n");
     pthread_mutex_unlock(&s_init);
     return 0;
 }
@@ -281,6 +367,7 @@ void ic_sdp_server_stop(void)
      * 调用者(web 线程)永久挂住。超时就 detach 继续,保证 API 可用(同 ic_sdp_client_stop)。 */
     if (s.s5060 >= 0) shutdown(s.s5060, SHUT_RDWR);
     if (s.a7078 >= 0) shutdown(s.a7078, SHUT_RDWR);
+    if (s.v9078 >= 0) shutdown(s.v9078, SHUT_RDWR);
     if (s.tid) {
         for (int i = 0; i < 20 && !s.exited; i++) usleep(100000);
         if (s.exited) { pthread_join(s.tid, NULL); }
@@ -289,7 +376,8 @@ void ic_sdp_server_stop(void)
     }
     if (s.s5060 >= 0) close(s.s5060);
     if (s.a7078 >= 0) close(s.a7078);
-    s.s5060 = s.a7078 = -1;
+    if (s.v9078 >= 0) close(s.v9078);
+    s.s5060 = s.a7078 = s.v9078 = -1;
     pthread_mutex_unlock(&s_init);
     printf("[sdp-srv] 被叫监听 down\n");
 }
@@ -331,11 +419,14 @@ int ic_sdp_server_answer(void)
     s.state = IC_SDP_SVC_ACTIVE;
     s.aseq = 0; s.ats = 0;
     s.assrc = ((uint32_t)rand() & 0xffff) | 0x40000000u;
+    s.vssrc = 0; s.h264_ready = 0;     /* 来电视频状态复位:等对端首包重绑 */
     pthread_mutex_unlock(&s.lock);
 
     ic_audio_stop_play();              /* 停振铃 */
     ic_audio_set_call(1);              /* 通话中:禁振铃 + AEC 双工 */
     ic_audio_mic_add(srv_mic_cb, NULL);
+    if (s_srv_video)
+        ic_monitor_sdp_set_active(1);  /* 放行来电视频消费(对讲屏 sdp_poll 自动上屏) */
     ic_action_set_call_state(IC_CALL_ACTIVE);
     ic_talk_notify_active();
 
