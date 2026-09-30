@@ -228,6 +228,18 @@ else
 fi
 cp -f "$APP" "$WK/us/usr/bin/leelen_intercom"
 chmod 755 "$WK/us/usr/bin/leelen_intercom"
+# NOR 烧写器随固件走(2026-10-01):Web OTA(/api/update/apply)用它刷 mtd6,
+# 设备上有了就不再需要每次从电脑侧传(imaging/captures/mtdw 同源编译)
+if [ -f "$ROOT/imaging/captures/mtdw" ]; then
+    cp -f "$ROOT/imaging/captures/mtdw" "$WK/us/usr/bin/mtdw"
+    chmod 755 "$WK/us/usr/bin/mtdw"
+fi
+# HTTPS 下载器随固件走(2026-10-01):OTA 的 /api/update/check|download 用它
+# 直连 GitHub(imaging/https_get.c 编译产物,组合厂方 busybox ssl_client)
+if [ -f "$ROOT/imaging/https_get" ]; then
+    cp -f "$ROOT/imaging/https_get" "$WK/us/usr/bin/https_get"
+    chmod 755 "$WK/us/usr/bin/https_get"
+fi
 # 生效驱动以 sdk_patch overlay 为准(用户选定原厂版;64K 修复版留作备选)
 if [ -f "$ROOT/imaging/sdk_patch/rootfs_overlay/usr/modules/atbm6032.ko" ]; then
     cp -f "$ROOT/imaging/sdk_patch/rootfs_overlay/usr/modules/atbm6032.ko" "$WK/us/usr/modules/atbm6032.ko"

@@ -989,7 +989,15 @@
           </div>
           <div style="font-size:11px;color:#94a3b8;margin-top:8px;line-height:1.6;">当前系统经内存(RAM)启动:重启后回到内存系统,不写入 SPI Flash,所有配置仍保存在 /etc/config/intercom。</div>
         </div>
-      </div>
+        <div class="glass-card">
+          <div class="card-title"><span>⬆️ 系统更新</span><span id="otaCurVer" style="font-size:12px;color:var(--text-muted);"></span></div>
+          <div style="font-size:11px;color:#94a3b8;margin-bottom:10px;line-height:1.6;">设备直连 GitHub 发布仓 leelen_v36_custom_gui(TLS 经 busybox ssl_client;下载 4.8MB 约需 1-3 分钟,取决于网络)。刷写为 APP 分区持久更新,完成后自动重启。</div>
+          <div id="otaInfo" style="font-size:12px;color:#cbd5e1;background:rgba(15,23,42,0.4);border:1px solid rgba(255,255,255,0.06);border-radius:8px;padding:10px;margin-bottom:10px;line-height:1.8;">点击「检查更新」获取最新版本信息。</div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button class="btn-secondary" id="otaBtnCheck" onclick="otaCheck()">🔍 检查更新</button>
+            <button class="btn-secondary" id="otaBtnDl" style="display:none;border-color:#38bdf8;color:#38bdf8;" onclick="otaDownload()">⬇️ 下载并安装</button>
+          </div>
+        </div>
     </div>
     <!-- Tab: Network (WiFi / eth0) -->
     <div id="tab-network" class="tab-content">
@@ -4304,6 +4312,128 @@
       );
     }
 
+    /* ---- 在线更新(2026-10-01):设备直连 GitHub 发布仓,四步 check/download/apply ---- */
+    const OTA_STATES = ['空闲', '检查更新中…', '有可用更新', '下载中…', '就绪待安装', '刷写+重启中…', '失败'];
+    function otaVer3(v) { const m = (v || '').match(/(\d+\.\d+\.\d+)/); return m ? m[1] : (v || ''); }
+    function otaSetInfo(html) { document.getElementById('otaInfo').innerHTML = html; }
+    async function otaRefreshInitial() {
+      try {
+        const s = await (await fetch('/api/update/status')).json();
+        document.getElementById('otaCurVer').textContent = '当前 ' + otaVer3(s.cur);
+      } catch (e) {}
+    }
+    async function otaCheck() {
+      const btn = document.getElementById('otaBtnCheck');
+      btn.disabled = true; btn.textContent = '检查中…';
+      otaSetInfo('正在直连 GitHub 检查最新版本(依次尝试 raw → ghfast 镜像 → jsdelivr)…');
+      try { await fetch('/api/update/check', { method: 'POST' }); } catch (e) {}
+      for (let i = 0; i < 30; i++) {
+        await new Promise(r => setTimeout(r, 2000));
+        let s; try { s = await (await fetch('/api/update/status')).json(); } catch (e) { continue; }
+        if (s.state === 1) continue;
+        btn.disabled = false; btn.textContent = '🔍 检查更新';
+        if (s.state === 6) { otaSetInfo('<span style="color:#f87171;">检查失败:' + (s.err || '未知') + '</span>'); return; }
+        const cur3 = otaVer3(s.cur), rem3 = otaVer3(s.remote);
+        const newer = rem3 && cur3 && rem3 !== cur3;
+        let html = '当前版本 <b>' + (s.cur || '?') + '</b>　远端版本 <b style="color:#38bdf8;">' + (s.remote || '?') + '</b>';
+        if (s.notes) s.notes.split(',').filter(Boolean).forEach(t => { html += '<br>· ' + t.replace(/\\"/g, ''); });
+        if (!s.remote) { otaSetInfo(html + '<br><span style="color:#f87171;">远端信息缺失</span>'); return; }
+        if (!newer) {
+          otaSetInfo(html + '<br><span style="color:#4ade80;">✓ 已是最新版本</span>');
+          return;
+        }
+        html += '<br><span style="color:#4ade80;">发现新版本(' + (s.size ? (s.size / 1048576).toFixed(1) + ' MB' : '?') + ')</span>';
+        otaSetInfo(html);
+        document.getElementById('otaBtnDl').style.display = '';
+        return;
+      }
+      btn.disabled = false; btn.textContent = '🔍 检查更新';
+      otaSetInfo('<span style="color:#f87171;">检查超时</span>');
+    }
+    async function otaDownload() {
+      const btn = document.getElementById('otaBtnDl');
+      btn.disabled = true; btn.style.display = 'none';
+      document.getElementById('otaBtnCheck').disabled = true;
+      let s = await (await fetch('/api/update/status')).json();
+      const REMOTE = 'snailll2/leelen_v36_custom_gui';
+      /* 源清单(浏览器侧 fetch,走电脑网络,不受设备 DNS 环境限制) */
+      const URLS = [
+        'https://raw.githubusercontent.com/' + REMOTE + '/main/usr.sqsh4.new',
+        'https://ghfast.top/https://raw.githubusercontent.com/' + REMOTE + '/main/usr.sqsh4.new',
+        'https://cdn.jsdelivr.net/gh/' + REMOTE + '@main/usr.sqsh4.new'
+      ];
+      /* 1) 下载:先设备直连,失败(或 8s 无进展)改浏览器 fetch 中转 */
+      let blob = null;
+      try { await fetch('/api/update/download', { method: 'POST' }); } catch (e) {}
+      for (let i = 0; i < 6; i++) {
+        await new Promise(r => setTimeout(r, 1500));
+        s = await (await fetch('/api/update/status')).json();
+        if (s.state === 3) {  /* 设备直连在跑:转进度轮询 */
+          for (;;) {
+            await new Promise(r => setTimeout(r, 1500));
+            s = await (await fetch('/api/update/status')).json();
+            if (s.state === 3) {
+              const pct = s.size ? Math.min(100, Math.round(s.got * 100 / s.size)) : 0;
+              otaSetInfo('设备直连下载中 ' + pct + '%　(' + (s.got / 1048576).toFixed(1) + ' / ' + (s.size / 1048576).toFixed(1) + ' MB)');
+              continue;
+            }
+            break;
+          }
+          if (s.state === 4) break;
+          if (s.state !== 6) { otaSetInfo('状态:' + (OTA_STATES[s.state] || s.state)); return; }
+          break;   /* FAIL → 浏览器中转 */
+        }
+        if (s.state === 6) break;   /* 直连启动即失败 → 中转 */
+      }
+      if (s.state !== 4) {
+        /* 2) 浏览器中转:fetch 镜像 → 分块 POST */
+        otaSetInfo('设备直连不可用(网络 DNS 受限),改用浏览器下载中转…');
+        for (const u of URLS) {
+          try {
+            const r = await fetch(u, { cache: 'no-store' });
+            if (!r.ok) continue;
+            blob = await r.blob();
+            otaSetInfo('已从 ' + new URL(u).hostname + ' 下载 ' + (blob.size / 1048576).toFixed(1) + ' MB,正在上传到设备…');
+            break;
+          } catch (e) {}
+        }
+        if (!blob) { otaSetInfo('<span style="color:#f87171;">浏览器下载也失败:检查电脑网络或手动下载镜像后用「上传镜像」功能(开发中)</span>'); document.getElementById('otaBtnCheck').disabled = false; return; }
+        const md5hex = s.md5 || '';
+        await fetch('/api/update/begin', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ size: blob.size, md5: md5hex, ver: s.remote }) });
+        const CH = 32 * 1024;
+        for (let off = 0; off < blob.size; off += CH) {
+          const piece = new Uint8Array(await blob.slice(off, off + CH).arrayBuffer());
+          const r = await fetch('/api/update/chunk', { method: 'POST',
+            headers: { 'Content-Type': 'application/octet-stream' }, body: piece });
+          const j = await r.json().catch(() => ({}));
+          const pct = Math.min(100, Math.round((off + CH) * 100 / blob.size));
+          otaSetInfo('上传到设备 ' + pct + '%　(' + ((off + CH) / 1048576).toFixed(1) + ' / ' + (blob.size / 1048576).toFixed(1) + ' MB)');
+          if (j.done) break;
+        }
+        const fr = await fetch('/api/update/finalize', { method: 'POST' });
+        const fj = await fr.json().catch(() => ({ ok: 0 }));
+        if (!fj.ok) { otaSetInfo('<span style="color:#f87171;">上传校验失败(md5 不一致),请重试</span>'); document.getElementById('otaBtnCheck').disabled = false; return; }
+      }
+      /* 3) 刷写 + 等重启 */
+      otaSetInfo('校验通过 → 正在刷写 APP 分区,设备将自动重启…<br><b>请勿断电</b>(约 30-60 秒后恢复,新版本开机生效)');
+      try { await fetch('/api/update/apply', { method: 'POST' }); } catch (e) {}
+      const t0 = Date.now();
+      const wait = setInterval(async () => {
+        let v = null;
+        try { v = await (await fetch('/api/version', { cache: 'no-store' })).json(); } catch (e) {}
+        if (v) {
+          clearInterval(wait);
+          document.getElementById('otaCurVer').textContent = '当前 ' + otaVer3(v.version);
+          otaSetInfo('<span style="color:#4ade80;">✓ 更新完成,当前版本 ' + v.version + '</span>');
+          document.getElementById('otaBtnCheck').disabled = false;
+          return;
+        }
+        otaSetInfo('设备重启中… 已等待 ' + Math.round((Date.now() - t0) / 1000) + 's');
+        if (Date.now() - t0 > 180000) { clearInterval(wait); otaSetInfo('<span style="color:#f87171;">等待超时,请手动刷新页面确认设备状态</span>'); }
+      }, 5000);
+    }
+
     async function fetchAppVersion() {
       try {
         const res = await fetch('/api/version', { cache: 'no-store' });
@@ -4331,6 +4461,7 @@
         const bgListEl = document.getElementById('entityBgImageList');
         if (bgListEl) bgListEl.addEventListener('mouseover', onBgImageRowHover);
         fetchAppVersion();
+        otaRefreshInitial();
         await loadHardwareSettings();
         await loadLayoutP0();
         await loadCards();

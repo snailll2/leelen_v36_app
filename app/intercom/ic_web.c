@@ -22,6 +22,7 @@
 #include "ic_flight.h"         /* 黑匣子飞行记录器 /api/flight */
 #include "ic_sdp_client.h"    /* 现场网监控/对讲/解锁 /api/sdp* */
 #include "ic_sdp_server.h"    /* 被叫监听:来电/应答 /api/sdp* */
+#include "ic_ota.h"           /* 在线更新 /api/update* */
 #include "ic_talk.h"          /* ic_talk_request_calling(拨号后切对讲屏) */
 #include <sys/wait.h>          /* /api/exec:WEXITSTATUS */
 #include "../lv_port_indev.h"  /* 触摸注入 /api/touch */
@@ -33,6 +34,7 @@
  * 旧固定 2048 recv 会把大 POST(如 /api/home_layout 布局 JSON)截断。 */
 #define IC_WEB_REQ_MAX   52000      /* 请求缓冲:头部 ~2K + body 上限 */
 #define IC_WEB_MAX_BODY  48000      /* /api/* POST body 上限(配置恢复 JSON 可到 ~30K) */
+static long ic_web_content_length(const char * req, const char * hdr_end);   /* OTA chunk 用(定义在后部) */
 
 /* ---- SIGPIPE 防护 ----
  * 2026-09-11:Web 单线程 + 慢响应(PNG 编码)下,客户端(curl -m)中途断开,
@@ -1062,7 +1064,15 @@ static const char IC_WEB_INDEX[] =
 "          </div>\n"
 "          <div style=\"font-size:11px;color:#94a3b8;margin-top:8px;line-height:1.6;\">当前系统经内存(RAM)启动:重启后回到内存系统,不写入 SPI Flash,所有配置仍保存在 /etc/config/intercom。</div>\n"
 "        </div>\n"
-"      </div>\n"
+"        <div class=\"glass-card\">\n"
+"          <div class=\"card-title\"><span>⬆️ 系统更新</span><span id=\"otaCurVer\" style=\"font-size:12px;color:var(--text-muted);\"></span></div>\n"
+"          <div style=\"font-size:11px;color:#94a3b8;margin-bottom:10px;line-height:1.6;\">设备直连 GitHub 发布仓 leelen_v36_custom_gui(TLS 经 busybox ssl_client;下载 4.8MB 约需 1-3 分钟,取决于网络)。刷写为 APP 分区持久更新,完成后自动重启。</div>\n"
+"          <div id=\"otaInfo\" style=\"font-size:12px;color:#cbd5e1;background:rgba(15,23,42,0.4);border:1px solid rgba(255,255,255,0.06);border-radius:8px;padding:10px;margin-bottom:10px;line-height:1.8;\">点击「检查更新」获取最新版本信息。</div>\n"
+"          <div style=\"display:flex;gap:10px;flex-wrap:wrap;\">\n"
+"            <button class=\"btn-secondary\" id=\"otaBtnCheck\" onclick=\"otaCheck()\">🔍 检查更新</button>\n"
+"            <button class=\"btn-secondary\" id=\"otaBtnDl\" style=\"display:none;border-color:#38bdf8;color:#38bdf8;\" onclick=\"otaDownload()\">⬇️ 下载并安装</button>\n"
+"          </div>\n"
+"        </div>\n"
 "    </div>\n"
 "    <!-- Tab: Network (WiFi / eth0) -->\n"
 "    <div id=\"tab-network\" class=\"tab-content\">\n"
@@ -4377,6 +4387,128 @@ static const char IC_WEB_INDEX[] =
 "      );\n"
 "    }\n"
 "\n"
+"    /* ---- 在线更新(2026-10-01):设备直连 GitHub 发布仓,四步 check/download/apply ---- */\n"
+"    const OTA_STATES = ['空闲', '检查更新中…', '有可用更新', '下载中…', '就绪待安装', '刷写+重启中…', '失败'];\n"
+"    function otaVer3(v) { const m = (v || '').match(/(\\d+\\.\\d+\\.\\d+)/); return m ? m[1] : (v || ''); }\n"
+"    function otaSetInfo(html) { document.getElementById('otaInfo').innerHTML = html; }\n"
+"    async function otaRefreshInitial() {\n"
+"      try {\n"
+"        const s = await (await fetch('/api/update/status')).json();\n"
+"        document.getElementById('otaCurVer').textContent = '当前 ' + otaVer3(s.cur);\n"
+"      } catch (e) {}\n"
+"    }\n"
+"    async function otaCheck() {\n"
+"      const btn = document.getElementById('otaBtnCheck');\n"
+"      btn.disabled = true; btn.textContent = '检查中…';\n"
+"      otaSetInfo('正在直连 GitHub 检查最新版本(依次尝试 raw → ghfast 镜像 → jsdelivr)…');\n"
+"      try { await fetch('/api/update/check', { method: 'POST' }); } catch (e) {}\n"
+"      for (let i = 0; i < 30; i++) {\n"
+"        await new Promise(r => setTimeout(r, 2000));\n"
+"        let s; try { s = await (await fetch('/api/update/status')).json(); } catch (e) { continue; }\n"
+"        if (s.state === 1) continue;\n"
+"        btn.disabled = false; btn.textContent = '🔍 检查更新';\n"
+"        if (s.state === 6) { otaSetInfo('<span style=\"color:#f87171;\">检查失败:' + (s.err || '未知') + '</span>'); return; }\n"
+"        const cur3 = otaVer3(s.cur), rem3 = otaVer3(s.remote);\n"
+"        const newer = rem3 && cur3 && rem3 !== cur3;\n"
+"        let html = '当前版本 <b>' + (s.cur || '?') + '</b>　远端版本 <b style=\"color:#38bdf8;\">' + (s.remote || '?') + '</b>';\n"
+"        if (s.notes) s.notes.split(',').filter(Boolean).forEach(t => { html += '<br>· ' + t.replace(/\\\\\"/g, ''); });\n"
+"        if (!s.remote) { otaSetInfo(html + '<br><span style=\"color:#f87171;\">远端信息缺失</span>'); return; }\n"
+"        if (!newer) {\n"
+"          otaSetInfo(html + '<br><span style=\"color:#4ade80;\">✓ 已是最新版本</span>');\n"
+"          return;\n"
+"        }\n"
+"        html += '<br><span style=\"color:#4ade80;\">发现新版本(' + (s.size ? (s.size / 1048576).toFixed(1) + ' MB' : '?') + ')</span>';\n"
+"        otaSetInfo(html);\n"
+"        document.getElementById('otaBtnDl').style.display = '';\n"
+"        return;\n"
+"      }\n"
+"      btn.disabled = false; btn.textContent = '🔍 检查更新';\n"
+"      otaSetInfo('<span style=\"color:#f87171;\">检查超时</span>');\n"
+"    }\n"
+"    async function otaDownload() {\n"
+"      const btn = document.getElementById('otaBtnDl');\n"
+"      btn.disabled = true; btn.style.display = 'none';\n"
+"      document.getElementById('otaBtnCheck').disabled = true;\n"
+"      let s = await (await fetch('/api/update/status')).json();\n"
+"      const REMOTE = 'snailll2/leelen_v36_custom_gui';\n"
+"      /* 源清单(浏览器侧 fetch,走电脑网络,不受设备 DNS 环境限制) */\n"
+"      const URLS = [\n"
+"        'https://raw.githubusercontent.com/' + REMOTE + '/main/usr.sqsh4.new',\n"
+"        'https://ghfast.top/https://raw.githubusercontent.com/' + REMOTE + '/main/usr.sqsh4.new',\n"
+"        'https://cdn.jsdelivr.net/gh/' + REMOTE + '@main/usr.sqsh4.new'\n"
+"      ];\n"
+"      /* 1) 下载:先设备直连,失败(或 8s 无进展)改浏览器 fetch 中转 */\n"
+"      let blob = null;\n"
+"      try { await fetch('/api/update/download', { method: 'POST' }); } catch (e) {}\n"
+"      for (let i = 0; i < 6; i++) {\n"
+"        await new Promise(r => setTimeout(r, 1500));\n"
+"        s = await (await fetch('/api/update/status')).json();\n"
+"        if (s.state === 3) {  /* 设备直连在跑:转进度轮询 */\n"
+"          for (;;) {\n"
+"            await new Promise(r => setTimeout(r, 1500));\n"
+"            s = await (await fetch('/api/update/status')).json();\n"
+"            if (s.state === 3) {\n"
+"              const pct = s.size ? Math.min(100, Math.round(s.got * 100 / s.size)) : 0;\n"
+"              otaSetInfo('设备直连下载中 ' + pct + '%　(' + (s.got / 1048576).toFixed(1) + ' / ' + (s.size / 1048576).toFixed(1) + ' MB)');\n"
+"              continue;\n"
+"            }\n"
+"            break;\n"
+"          }\n"
+"          if (s.state === 4) break;\n"
+"          if (s.state !== 6) { otaSetInfo('状态:' + (OTA_STATES[s.state] || s.state)); return; }\n"
+"          break;   /* FAIL → 浏览器中转 */\n"
+"        }\n"
+"        if (s.state === 6) break;   /* 直连启动即失败 → 中转 */\n"
+"      }\n"
+"      if (s.state !== 4) {\n"
+"        /* 2) 浏览器中转:fetch 镜像 → 分块 POST */\n"
+"        otaSetInfo('设备直连不可用(网络 DNS 受限),改用浏览器下载中转…');\n"
+"        for (const u of URLS) {\n"
+"          try {\n"
+"            const r = await fetch(u, { cache: 'no-store' });\n"
+"            if (!r.ok) continue;\n"
+"            blob = await r.blob();\n"
+"            otaSetInfo('已从 ' + new URL(u).hostname + ' 下载 ' + (blob.size / 1048576).toFixed(1) + ' MB,正在上传到设备…');\n"
+"            break;\n"
+"          } catch (e) {}\n"
+"        }\n"
+"        if (!blob) { otaSetInfo('<span style=\"color:#f87171;\">浏览器下载也失败:检查电脑网络或手动下载镜像后用「上传镜像」功能(开发中)</span>'); document.getElementById('otaBtnCheck').disabled = false; return; }\n"
+"        const md5hex = s.md5 || '';\n"
+"        await fetch('/api/update/begin', { method: 'POST', headers: { 'Content-Type': 'application/json' },\n"
+"          body: JSON.stringify({ size: blob.size, md5: md5hex, ver: s.remote }) });\n"
+"        const CH = 32 * 1024;\n"
+"        for (let off = 0; off < blob.size; off += CH) {\n"
+"          const piece = new Uint8Array(await blob.slice(off, off + CH).arrayBuffer());\n"
+"          const r = await fetch('/api/update/chunk', { method: 'POST',\n"
+"            headers: { 'Content-Type': 'application/octet-stream' }, body: piece });\n"
+"          const j = await r.json().catch(() => ({}));\n"
+"          const pct = Math.min(100, Math.round((off + CH) * 100 / blob.size));\n"
+"          otaSetInfo('上传到设备 ' + pct + '%　(' + ((off + CH) / 1048576).toFixed(1) + ' / ' + (blob.size / 1048576).toFixed(1) + ' MB)');\n"
+"          if (j.done) break;\n"
+"        }\n"
+"        const fr = await fetch('/api/update/finalize', { method: 'POST' });\n"
+"        const fj = await fr.json().catch(() => ({ ok: 0 }));\n"
+"        if (!fj.ok) { otaSetInfo('<span style=\"color:#f87171;\">上传校验失败(md5 不一致),请重试</span>'); document.getElementById('otaBtnCheck').disabled = false; return; }\n"
+"      }\n"
+"      /* 3) 刷写 + 等重启 */\n"
+"      otaSetInfo('校验通过 → 正在刷写 APP 分区,设备将自动重启…<br><b>请勿断电</b>(约 30-60 秒后恢复,新版本开机生效)');\n"
+"      try { await fetch('/api/update/apply', { method: 'POST' }); } catch (e) {}\n"
+"      const t0 = Date.now();\n"
+"      const wait = setInterval(async () => {\n"
+"        let v = null;\n"
+"        try { v = await (await fetch('/api/version', { cache: 'no-store' })).json(); } catch (e) {}\n"
+"        if (v) {\n"
+"          clearInterval(wait);\n"
+"          document.getElementById('otaCurVer').textContent = '当前 ' + otaVer3(v.version);\n"
+"          otaSetInfo('<span style=\"color:#4ade80;\">✓ 更新完成,当前版本 ' + v.version + '</span>');\n"
+"          document.getElementById('otaBtnCheck').disabled = false;\n"
+"          return;\n"
+"        }\n"
+"        otaSetInfo('设备重启中… 已等待 ' + Math.round((Date.now() - t0) / 1000) + 's');\n"
+"        if (Date.now() - t0 > 180000) { clearInterval(wait); otaSetInfo('<span style=\"color:#f87171;\">等待超时,请手动刷新页面确认设备状态</span>'); }\n"
+"      }, 5000);\n"
+"    }\n"
+"\n"
 "    async function fetchAppVersion() {\n"
 "      try {\n"
 "        const res = await fetch('/api/version', { cache: 'no-store' });\n"
@@ -4404,6 +4536,7 @@ static const char IC_WEB_INDEX[] =
 "        const bgListEl = document.getElementById('entityBgImageList');\n"
 "        if (bgListEl) bgListEl.addEventListener('mouseover', onBgImageRowHover);\n"
 "        fetchAppVersion();\n"
+"        otaRefreshInitial();\n"
 "        await loadHardwareSettings();\n"
 "        await loadLayoutP0();\n"
 "        await loadCards();\n"
@@ -5174,6 +5307,12 @@ static void ic_web_route(int c, const char * req)
     fprintf(stderr, "[web] ROUTE %s %s\n", method, path);   /* DIAG: stderr 无缓冲,崩前必落盘 */
 
     if (strcmp(method, "GET") == 0) {
+        if (strncmp(path, "/api/update/status", 18) == 0) {
+            char b[1024];
+            ic_ota_status(b, sizeof b);
+            ic_web_respond(c, 200, "application/json", b);
+            return;
+        }
         if (strncmp(path, "/api/ha_cfg", 11) == 0) {
             const ic_ha_cfg_t * cfg = ic_cfg_ha();
             /* 回传 token:GET 必须把 token 带给前端,否则管理页只回填 host/token 留空,
@@ -5817,6 +5956,68 @@ static void ic_web_route(int c, const char * req)
     if (strcmp(method, "POST") == 0 && strncmp(path, "/api/sdp/unlock", 15) == 0) {
         ic_sdp_client_unlock();
         ic_web_respond(c, 200, "application/json", "{\"ok\":1}");
+        return;
+    }
+    /* ---- 在线更新(2026-10-01,参照 AqaraS1E-Custom-GUI 发布形态)----
+     * 设备自主从 GitHub 发布仓(leelen_v36_custom_gui)检查/下载/刷写:
+     *   POST /api/update/check    多源拉 version.json(raw→ghfast→jsdelivr,后台)
+     *   POST /api/update/download 后台拉 usr.sqsh4.new 落 /tmp(TLS 走 ssl_client)
+     *   POST /api/update/apply    自更新脚本:app 退出→mtdw 刷 mtd6→reboot
+     *   GET  /api/update/status   状态+进度(cur/remote/got/size/notes)
+     *   POST /api/update/abort    清状态删临时文件 */
+    if (strcmp(method, "POST") == 0 && strncmp(path, "/api/update/check", 17) == 0) {
+        int rc = ic_ota_check_start();
+        ic_web_respond(c, 200, "application/json", rc == 0 ? "{\"ok\":1}" : "{\"ok\":0}");
+        return;
+    }
+    if (strcmp(method, "POST") == 0 && strncmp(path, "/api/update/download", 20) == 0) {
+        int rc = ic_ota_download_start();
+        char b[40];
+        snprintf(b, sizeof b, "{\"ok\":%d}", rc == 0 ? 1 : 0);
+        ic_web_respond(c, 200, "application/json", b);
+        return;
+    }
+    if (strcmp(method, "POST") == 0 && strncmp(path, "/api/update/apply", 17) == 0) {
+        int rc = ic_ota_apply();
+        char b[48];
+        snprintf(b, sizeof b, "{\"ok\":%d,\"reboot\":1}", rc == 0 ? 1 : 0);
+        ic_web_respond(c, 200, "application/json", b);
+        return;
+    }
+    if (strcmp(method, "POST") == 0 && strncmp(path, "/api/update/abort", 17) == 0) {
+        ic_ota_abort();
+        ic_web_respond(c, 200, "application/json", "{\"ok\":1}");
+        return;
+    }
+    /* 浏览器中转上传(直连被 DNS 污染时 Web 端 fetch 后分块 POST;见 ic_ota.c) */
+    if (strcmp(method, "POST") == 0 && strncmp(path, "/api/update/begin", 17) == 0) {
+        char * body = strstr(req, "\r\n\r\n");
+        long size = body ? jget_int(body + 4, "size", 0) : 0;
+        char md5[40] = "", ver[32] = "";
+        if (body) { jget_str(body + 4, "md5", md5, sizeof md5); jget_str(body + 4, "ver", ver, sizeof ver); }
+        int rc = ic_ota_begin(size, md5, ver);
+        char b[32];
+        snprintf(b, sizeof b, "{\"ok\":%d}", rc == 0 ? 1 : 0);
+        ic_web_respond(c, 200, "application/json", b);
+        return;
+    }
+    if (strcmp(method, "POST") == 0 && strncmp(path, "/api/update/chunk", 17) == 0) {
+        /* body = 原始二进制(octet-stream),ic_web_read_req 已按 Content-Length 收满 */
+        const char * body = strstr(req, "\r\n\r\n");
+        if (!body) { ic_web_respond(c, 400, "application/json", "{\"ok\":0}"); return; }
+        body += 4;                     /* ★跳过 \r\n\r\n:不跳会把头分隔符写进镜像首块 */
+        long clen = ic_web_content_length(req, body);
+        int rc = ic_ota_chunk((const unsigned char *)body, (int)clen);
+        char b[48];
+        snprintf(b, sizeof b, "{\"ok\":1,\"done\":%d}", rc == 1 ? 1 : 0);
+        ic_web_respond(c, 200, "application/json", b);
+        return;
+    }
+    if (strcmp(method, "POST") == 0 && strncmp(path, "/api/update/finalize", 19) == 0) {
+        int rc = ic_ota_finalize();
+        char b[40];
+        snprintf(b, sizeof b, "{\"ok\":%d}", rc == 0 ? 1 : 0);
+        ic_web_respond(c, 200, "application/json", b);
         return;
     }
     /* POST /api/sdp/call {ip,peer,my[,codec]}:主动拨号对讲(主叫 CALL)。
@@ -6523,6 +6724,7 @@ static int web_is_light(const char * path)
     if (strncmp(path, "/api/mem",     8) == 0) return 1;
     if (strncmp(path, "/api/stat",    9) == 0) return 1;
     if (strncmp(path, "/api/flight", 11) == 0) return 1;
+    if (strncmp(path, "/api/update/status", 18) == 0) return 1;   /* OTA 进度轮询(轻) */
     /* 注:/api/monitor 的 POST 会动会话(重),GET 只是拼一行文本 —— 为保守起见
      * 整个 /api/monitor 都当重端点(诊断用 GET 也能忍受排队)。 */
     if (strncmp(path, "/api/", 5) != 0) return 1;      /* 静态文件/首页 */
