@@ -226,6 +226,41 @@ static void ic_sysnoise_guard_start(void)
     }
 }
 
+/* 内存自愈哨兵(2026-10-07):真机连跑 7 天后 fork 全灭(errno=12),网络/串口彻底瘫痪
+ * (疑似慢泄露,量级 ~20B/s,源待监控斜率定位)。防御 = MemAvailable 连续 3 次(间隔 60s)
+ * 低于 4MB 时主动优雅退出,交看门狗重启整机 —— 把"瘫痪一周"变成"自愈 ~1 分钟"。
+ * 3 次连续确认:躲开瞬时大分配(OTA 下载/抓拍)造成的误判。 */
+static void * mem_guard_thread(void * arg)
+{
+    (void)arg;
+    int low = 0;
+    for (;;) {
+        ak_sleep_ms(60000);
+        FILE * f = fopen("/proc/meminfo", "r");
+        if (!f) continue;
+        char l[128];
+        long avail = -1;
+        while (fgets(l, sizeof l, f))
+            if (sscanf(l, "MemAvailable: %ld kB", &avail) == 1) break;
+        fclose(f);
+        if (avail < 0) continue;
+        if (avail < 4096) {
+            low++;
+            printf("[mem-guard] MemAvailable %ldkB 低水位(%d/3)%s\n", avail, low,
+                   low >= 3 ? " → 优雅退出,看门狗重启自愈" : "");
+            if (low >= 3) {
+                printf("[mem-guard] 谁在泄露请看 /tmp/mem_watch.log 与 smaps 现场\n");
+                sleep(2);
+                _exit(0);              /* 看门狗喂食随之停止 → 整机重启 */
+            }
+        } else {
+            if (low) printf("[mem-guard] 内存回升 %ldkB,计数清零\n", avail);
+            low = 0;
+        }
+    }
+    return NULL;
+}
+
 /* 统一装配:UI/HA/Web 控制面 + Anyka 音视频后端全开。 */
 void ic_main_init(void)
 {
@@ -234,6 +269,10 @@ void ic_main_init(void)
     ic_action_init();     /* 状态位/脏标记清零 */
     ic_screen_init();     /* 屏幕状态(默认开),背光驱动由外部注册(须在 cfg_load 前,否则亮度被重置) */
     ic_cfg_load();        /* 读 HA 配置 + 工程/应用配置;装载亮度推给背光 */
+    {                     /* 内存自愈哨兵(见 mem_guard_thread 注释) */
+        pthread_t t;
+        if (pthread_create(&t, NULL, mem_guard_thread, NULL) == 0) pthread_detach(t);
+    }
 
     /* 把持久化的交互状态同步进动作层(开机保持免扰/亮度) */
     ic_action_set(IC_SW_DND, ic_cfg_app()->dnd ? 1 : 0, 0);
